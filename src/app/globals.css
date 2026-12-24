@@ -262,3 +262,6 @@ h1, h2, h3, p { margin-top: 0; }
 .pf-button-sm { min-height: 32px; padding: 0 11px; }
 .pf-button-icon { width: 34px; height: 34px; padding: 0; }
 @keyframes dialog-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.preview-badge { display: inline-flex; align-items: center; margin-left: 5px; padding: 4px 7px; border: 1px solid rgba(217,251,120,.2); border-radius: 6px; color: var(--lime); background: var(--lime-soft); font-size: 8px; letter-spacing: .08em; vertical-align: middle; }
+@media (max-width: 480px) { .preview-badge { margin-left: 0; } }
