@@ -45,6 +45,7 @@ Supabase, AI orchestration, storage, billing, and production hosting are planned
 
 - [Product requirements](docs/PRD.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Design system](docs/DESIGN_SYSTEM.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Master build prompt](docs/MASTER_BUILD_PROMPT.md)
 - [Security](docs/SECURITY.md)
