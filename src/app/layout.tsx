@@ -3,10 +3,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "PromptForge — Build with a plan",
+    default: "PromptForge — Plan the build before you prompt",
     template: "%s · PromptForge"
   },
-  description: "Turn software ideas into clear architecture, ordered development tasks, and coding prompts your AI tools can execute one step at a time.",
+  description: "Turn software ideas, READMEs, and project specs into a reviewed technical blueprint, ordered coding prompts, and a build plan you can track. PromptForge plans your AI-assisted development workflow; you stay in control of execution.",
   applicationName: "PromptForge"
 };
 
