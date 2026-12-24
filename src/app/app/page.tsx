@@ -11,6 +11,23 @@ import {
   Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, Zap
 } from "lucide-react";
 
+type RequirementCategory = "Functional" | "Non-functional" | "Constraint" | "Assumption" | "Open question";
+type RequirementPriority = "Must" | "Should" | "Could";
+type RequirementStatus = "Draft" | "Needs review" | "Approved";
+type Requirement = {
+  id: number;
+  title: string;
+  description: string;
+  category: RequirementCategory;
+  priority: RequirementPriority;
+  status: RequirementStatus;
+  acceptanceCriteria: string;
+};
+
+const requirementCategories: RequirementCategory[] = ["Functional", "Non-functional", "Constraint", "Assumption", "Open question"];
+const requirementPriorities: RequirementPriority[] = ["Must", "Should", "Could"];
+const requirementStatuses: RequirementStatus[] = ["Draft", "Needs review", "Approved"];
+
 type Project = {
   id: number;
   name: string;
@@ -59,6 +76,19 @@ export default function WorkspacePage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [activeProject, setActiveProject] = useState("Papertrail AI");
+  const [requirementsByProject, setRequirementsByProject] = useState<Record<number, Requirement[]>>({
+    1: [
+      { id: 101, title: "Readers can upload a document", description: "A signed-in reader can add a supported document to their private library.", category: "Functional", priority: "Must", status: "Approved", acceptanceCriteria: "Supported files are accepted. Unsupported files show a clear error. The document appears in the reader's library after processing." },
+      { id: 102, title: "Document processing must be resilient", description: "A temporary processing failure must not lose the original upload or leave the user without an explanation.", category: "Non-functional", priority: "Must", status: "Needs review", acceptanceCriteria: "Failures are visible, retryable and do not create duplicate documents." },
+      { id: 103, title: "Which file formats are in scope?", description: "Confirm the initial supported formats before implementation.", category: "Open question", priority: "Should", status: "Draft", acceptanceCriteria: "Product owner confirms the v1 format list." }
+    ]
+  });
+  const [requirementFilter, setRequirementFilter] = useState("All");
+  const [requirementFormOpen, setRequirementFormOpen] = useState(false);
+  const [editingRequirementId, setEditingRequirementId] = useState<number | null>(null);
+  const [requirementDraft, setRequirementDraft] = useState<Omit<Requirement, "id">>({
+    title: "", description: "", category: "Functional", priority: "Must", status: "Draft", acceptanceCriteria: ""
+  });
 
   const currentProject = useMemo(() => projects.find((project) => project.name === activeProject) ?? projects[0], [projects, activeProject]);
 
@@ -91,6 +121,52 @@ export default function WorkspacePage() {
     setModalOpen(false);
     setActiveNav("Projects");
     notify("Project workspace created.");
+  }
+
+  const currentRequirements = requirementsByProject[currentProject?.id ?? 0] ?? [];
+  const visibleRequirements = requirementFilter === "All" ? currentRequirements : currentRequirements.filter((item) => item.category === requirementFilter);
+
+  function openNewRequirement() {
+    setEditingRequirementId(null);
+    setRequirementDraft({ title: "", description: "", category: "Functional", priority: "Must", status: "Draft", acceptanceCriteria: "" });
+    setRequirementFormOpen(true);
+  }
+
+  function editRequirement(item: Requirement) {
+    setEditingRequirementId(item.id);
+    setRequirementDraft({ title: item.title, description: item.description, category: item.category, priority: item.priority, status: item.status, acceptanceCriteria: item.acceptanceCriteria });
+    setRequirementFormOpen(true);
+  }
+
+  function saveRequirement() {
+    if (!requirementDraft.title.trim() || !currentProject) return;
+    setRequirementsByProject((current) => {
+      const existing = current[currentProject.id] ?? [];
+      const next = editingRequirementId === null
+        ? [...existing, { ...requirementDraft, id: Date.now(), title: requirementDraft.title.trim() }]
+        : existing.map((item) => item.id === editingRequirementId ? { ...requirementDraft, id: item.id, title: requirementDraft.title.trim() } : item);
+      return { ...current, [currentProject.id]: next };
+    });
+    setRequirementFormOpen(false);
+    setEditingRequirementId(null);
+    notify(editingRequirementId === null ? "Requirement added to this project." : "Requirement updated.");
+  }
+
+  function updateRequirement(id: number, update: Partial<Requirement>) {
+    if (!currentProject) return;
+    setRequirementsByProject((current) => ({
+      ...current,
+      [currentProject.id]: (current[currentProject.id] ?? []).map((item) => item.id === id ? { ...item, ...update } : item)
+    }));
+  }
+
+  function deleteRequirement(id: number) {
+    if (!currentProject) return;
+    setRequirementsByProject((current) => ({
+      ...current,
+      [currentProject.id]: (current[currentProject.id] ?? []).filter((item) => item.id !== id)
+    }));
+    notify("Requirement removed.");
   }
 
   const isOverview = activeNav === "Overview";
@@ -224,7 +300,7 @@ export default function WorkspacePage() {
               <h1>{isOverview ? "Make the next step obvious." : activeNav === "Project detail" ? currentProject?.name ?? "Project workspace" : activeNav}</h1>
               <p>{isOverview ? "A working plan for turning a product idea into clear, reviewable implementation steps." : activeNav === "Project detail" ? "A single place to understand the brief, see the current state and decide what comes next." : activeNav === "Projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Prompt Studio" ? "Reusable instructions for more consistent AI-assisted development." : activeNav === "Requirements" ? "Clarify the product, its users, constraints and open questions." : activeNav === "Architecture" ? "Review system boundaries and technical decisions before implementation." : activeNav === "Planning" ? "Shape the approved direction into phases, tasks and dependencies." : activeNav === "Tasks & Progress" ? "Track what is ready, underway, blocked and supported by evidence." : activeNav === "Settings" ? "Workspace preferences and account controls." : "A running history of the decisions and progress across your workspace."}</p>
             </div>
-            <Button variant="primary" onClick={() => setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> New project</Button>
+            <Button variant="primary" onClick={() => activeNav === "Requirements" ? openNewRequirement() : setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> {activeNav === "Requirements" ? "Add requirement" : "New project"}</Button>
           </div>
 
           {isOverview ? (
@@ -290,6 +366,70 @@ export default function WorkspacePage() {
               <div className="project-list">
                 {projects.map((project) => <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.name); setActiveNav("Project detail"); }}><span className="project-icon"><FolderKanban size={17} /></span><span className="project-info"><strong>{project.name}</strong><small>{project.description}</small></span><span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span><ChevronRight size={15} /></button>)}
               </div>
+            </section>
+          ) : activeNav === "Requirements" ? (
+            <section className="requirements-workspace">
+              <div className="requirements-overview">
+                <div>
+                  <span className="detail-kicker">PROJECT / {String(currentProject?.id ?? 0).padStart(3, "0")} · REQUIREMENTS REGISTER</span>
+                  <h2>{currentProject?.name ?? "Select a project"}</h2>
+                  <p>Keep product intent specific, testable and separate from assumptions.</p>
+                </div>
+                <div className="requirements-count"><strong>{currentRequirements.length}</strong><span>recorded items</span></div>
+              </div>
+
+              <div className="requirements-toolbar">
+                <div className="requirements-filters" aria-label="Filter requirements by category">
+                  {["All", ...requirementCategories].map((category) => (
+                    <button key={category} className={requirementFilter === category ? "active" : ""} onClick={() => setRequirementFilter(category)}>{category}</button>
+                  ))}
+                </div>
+                <span className="requirements-filter-count">{visibleRequirements.length} shown</span>
+              </div>
+
+              {requirementFormOpen ? (
+                <form className="requirement-editor" onSubmit={(event) => { event.preventDefault(); saveRequirement(); }}>
+                  <div className="requirement-editor-heading">
+                    <div><span className="detail-kicker">{editingRequirementId === null ? "NEW RECORD" : "EDIT RECORD"}</span><h3>{editingRequirementId === null ? "Add a requirement" : "Update requirement"}</h3></div>
+                    <button type="button" className="editor-close" onClick={() => setRequirementFormOpen(false)} aria-label="Close editor">×</button>
+                  </div>
+                  <div className="requirement-form-grid">
+                    <label className="requirement-field requirement-field-wide">Title<input autoFocus required maxLength={140} value={requirementDraft.title} onChange={(event) => setRequirementDraft((draft) => ({ ...draft, title: event.target.value }))} placeholder="A user can reset their password" /></label>
+                    <label className="requirement-field">Category<select value={requirementDraft.category} onChange={(event) => setRequirementDraft((draft) => ({ ...draft, category: event.target.value as RequirementCategory }))}>{requirementCategories.map((item) => <option key={item}>{item}</option>)}</select></label>
+                    <label className="requirement-field">Priority<select value={requirementDraft.priority} onChange={(event) => setRequirementDraft((draft) => ({ ...draft, priority: event.target.value as RequirementPriority }))}>{requirementPriorities.map((item) => <option key={item}>{item}</option>)}</select></label>
+                    <label className="requirement-field">Review status<select value={requirementDraft.status} onChange={(event) => setRequirementDraft((draft) => ({ ...draft, status: event.target.value as RequirementStatus }))}>{requirementStatuses.map((item) => <option key={item}>{item}</option>)}</select></label>
+                    <label className="requirement-field requirement-field-wide">Description<textarea required rows={3} maxLength={1200} value={requirementDraft.description} onChange={(event) => setRequirementDraft((draft) => ({ ...draft, description: event.target.value }))} placeholder="Describe the expected outcome and who needs it." /></label>
+                    <label className="requirement-field requirement-field-wide">Acceptance criteria<textarea rows={3} maxLength={1600} value={requirementDraft.acceptanceCriteria} onChange={(event) => setRequirementDraft((draft) => ({ ...draft, acceptanceCriteria: event.target.value }))} placeholder="How will someone verify that this requirement is satisfied?" /></label>
+                  </div>
+                  <div className="requirement-editor-actions"><button type="button" className="secondary-btn" onClick={() => setRequirementFormOpen(false)}>Cancel</button><button type="submit" className="primary-btn">{editingRequirementId === null ? "Save requirement" : "Save changes"}</button></div>
+                </form>
+              ) : null}
+
+              <div className="requirements-list">
+                {visibleRequirements.length ? visibleRequirements.map((item, index) => (
+                  <article className="requirement-record" key={item.id}>
+                    <div className="requirement-record-index">{String(index + 1).padStart(2, "0")}</div>
+                    <div className="requirement-record-body">
+                      <div className="requirement-record-meta"><span className={"requirement-category category-" + item.category.toLowerCase().replaceAll(" ", "-")}>{item.category}</span><span className={"requirement-priority priority-" + item.priority.toLowerCase()}>{item.priority} priority</span></div>
+                      <h3>{item.title}</h3>
+                      <p>{item.description}</p>
+                      {item.acceptanceCriteria ? <div className="requirement-criteria"><span>ACCEPTANCE CRITERIA</span><p>{item.acceptanceCriteria}</p></div> : null}
+                    </div>
+                    <div className="requirement-record-controls">
+                      <select aria-label={"Review status for " + item.title} value={item.status} onChange={(event) => updateRequirement(item.id, { status: event.target.value as RequirementStatus })}>{requirementStatuses.map((status) => <option key={status}>{status}</option>)}</select>
+                      <div><button type="button" onClick={() => editRequirement(item)}>Edit</button><button type="button" className="remove-requirement" onClick={() => deleteRequirement(item.id)}>Remove</button></div>
+                    </div>
+                  </article>
+                )) : (
+                  <div className="requirements-empty">
+                    <FileText size={23} />
+                    <h3>{requirementFilter === "All" ? "No requirements yet." : "No " + requirementFilter.toLowerCase() + " items."}</h3>
+                    <p>{requirementFilter === "All" ? "Start with one clear outcome the product must deliver. Add assumptions and unanswered questions separately." : "Try another category or add a new requirement."}</p>
+                    {requirementFilter === "All" ? <button className="primary-btn" onClick={openNewRequirement}><Plus size={14} /> Add first requirement</button> : null}
+                  </div>
+                )}
+              </div>
+              <div className="requirements-footnote"><ShieldCheck size={15} /><span>Changes currently live in this browser session only. Persistent project storage is not connected yet.</span></div>
             </section>
           ) : activeNav === "Project detail" ? (
             <section className="project-detail">
