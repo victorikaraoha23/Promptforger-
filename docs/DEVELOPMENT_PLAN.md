@@ -13,9 +13,12 @@ Complete one phase at a time. Each phase has a written scope, acceptance criteri
 **Gate:** repository instructions and product docs are consistent; app scaffold builds and baseline CI passes.
 
 ## Phase 1 — Product specification and UX
-- Finalize MVP requirements and open decisions.
-- Define sitemap, user journeys, screen states, responsive behavior, and design system.
-- Produce detailed frontend implementation specifications.
+- [x] Finalize MVP requirements and open decisions.
+- [x] Define sitemap, user journeys, screen states, responsive behavior, and design system.
+- [x] Produce detailed frontend implementation specifications.
+- [x] Establish dashboard preview and responsive workspace shell.
+- [x] Add a three-step project intake prototype for ideas, pasted specifications, GitHub URLs, and local file selection.
+- [ ] Review landing page, onboarding, and remaining core screen specifications.
 **Gate:** every MVP journey and screen state is specified and reviewed.
 
 ## Phase 2 — Application foundation
@@ -95,4 +98,4 @@ Complete one phase at a time. Each phase has a written scope, acceptance criteri
 
 ## Current status
 
-Phase 0 documentation is being established. No application feature should be reported as implemented until code and tests prove it.
+The repository foundation and initial dashboard preview are in place. The project intake UI now supports selecting a source type, entering project details, choosing local files in the browser, reviewing the intake, and creating a local in-memory preview project. This is not a backend upload or AI analysis workflow: selected files are not transmitted or persisted, GitHub repositories are not fetched, and project state is lost on refresh. Phase 1 still requires review of the public landing page and remaining MVP screens. No application feature should be reported as production-ready until code and tests prove it.
