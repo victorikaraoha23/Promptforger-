@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  Activity, ArrowRight, ArrowUpRight, Bell, BookOpen,
-  Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clock3,
+  Activity, ArrowRight, Bell,
+  Check, ChevronDown, ChevronRight, CircleHelp,
   Command, Compass, FileCode2, FileText, FolderKanban, GitBranch,
   Layers3, LayoutDashboard, LifeBuoy, ListChecks, Menu, MoreHorizontal,
   Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, Zap
@@ -30,8 +30,12 @@ const initialProjects: Project[] = [
 
 const navItems = [
   { label: "Overview", icon: LayoutDashboard },
-  { label: "My projects", icon: FolderKanban, count: "3" },
-  { label: "Prompt library", icon: FileCode2 },
+  { label: "Projects", icon: FolderKanban, count: "3" },
+  { label: "Requirements", icon: FileText },
+  { label: "Architecture", icon: Layers3 },
+  { label: "Planning", icon: Compass },
+  { label: "Prompt Studio", icon: FileCode2 },
+  { label: "Tasks & Progress", icon: ListChecks },
   { label: "Activity", icon: Activity }
 ];
 
@@ -85,11 +89,74 @@ export default function WorkspacePage() {
     setIntakeStep(1);
     setSourceType("idea");
     setModalOpen(false);
-    setActiveNav("My projects");
+    setActiveNav("Projects");
     notify("Project workspace created.");
   }
 
   const isOverview = activeNav === "Overview";
+  const sectionContent: Record<string, { eyebrow: string; title: string; description: string; items: { title: string; detail: string; marker: string }[] }> = {
+    Planning: {
+      eyebrow: "02 / SHAPE THE WORK",
+      title: "Turn the brief into a build sequence.",
+      description: "Break the approved direction into phases, dependencies and tasks small enough to implement with confidence.",
+      items: [
+        { title: "Project phases", detail: "Group related work into a sequence that makes dependencies visible.", marker: "01" },
+        { title: "Task breakdown", detail: "Keep each task focused, scoped and independently reviewable.", marker: "02" },
+        { title: "Dependency map", detail: "Make prerequisites clear before work moves forward.", marker: "03" }
+      ]
+    },
+    Requirements: {
+      eyebrow: "01 / UNDERSTAND THE PROBLEM",
+      title: "Keep the product intent explicit.",
+      description: "Capture what the product must do, who it serves and which decisions still need an answer.",
+      items: [
+        { title: "Functional requirements", detail: "Describe user-facing capabilities as observable outcomes.", marker: "01" },
+        { title: "Constraints & assumptions", detail: "Record platform, budget, security and delivery boundaries.", marker: "02" },
+        { title: "Open questions", detail: "Surface uncertainty instead of silently turning guesses into requirements.", marker: "03" }
+      ]
+    },
+    Architecture: {
+      eyebrow: "03 / DESIGN THE SYSTEM",
+      title: "Make the important decisions visible.",
+      description: "Review the proposed system shape, data boundaries and trade-offs before implementation begins.",
+      items: [
+        { title: "System overview", detail: "Understand the main components and how information moves between them.", marker: "01" },
+        { title: "Data & integrations", detail: "Clarify ownership, persistence and external service boundaries.", marker: "02" },
+        { title: "Decision records", detail: "Keep alternatives and rationale alongside approved choices.", marker: "03" }
+      ]
+    },
+    "Tasks & Progress": {
+      eyebrow: "05 / TRACK IMPLEMENTATION",
+      title: "See what is ready, blocked or verified.",
+      description: "Track implementation progress without confusing a reported result with an independently verified one.",
+      items: [
+        { title: "Ready to implement", detail: "Tasks with clear scope, prerequisites and acceptance criteria.", marker: "01" },
+        { title: "In progress & blocked", detail: "Record current work and the reason a task cannot move forward.", marker: "02" },
+        { title: "Verification evidence", detail: "Attach commands, outcomes and notes reported by the developer.", marker: "03" }
+      ]
+    },
+    Settings: {
+      eyebrow: "WORKSPACE PREFERENCES",
+      title: "Keep your workspace in order.",
+      description: "Workspace preferences and account controls will live here as the product moves beyond its frontend preview.",
+      items: [
+        { title: "Workspace profile", detail: "Name, ownership and workspace details.", marker: "01" },
+        { title: "Planning preferences", detail: "Default output style and project conventions.", marker: "02" },
+        { title: "Usage & access", detail: "Plan limits, account access and connected services.", marker: "03" }
+      ]
+    },
+    Activity: {
+      eyebrow: "WORKSPACE LOG",
+      title: "A record of decisions and progress.",
+      description: "Keep a readable history of planning changes, approvals, generated prompts and implementation updates.",
+      items: [
+        { title: "Planning decisions", detail: "Requirements and architecture changes made during discovery.", marker: "01" },
+        { title: "Prompt generation", detail: "Prompts prepared for implementation and their source tasks.", marker: "02" },
+        { title: "Implementation updates", detail: "Progress notes and verification evidence reported by the developer.", marker: "03" }
+      ]
+    }
+  };
+  const activeSection = sectionContent[activeNav];
 
   return (
     <div className="app-shell">
@@ -105,7 +172,7 @@ export default function WorkspacePage() {
           <ChevronDown size={14} color="var(--subtle)" />
         </button>
 
-        <div className="nav-label">Workspace</div>
+        <div className="nav-label">Your work</div>
         <nav className="nav-list" aria-label="Main navigation">
           {navItems.map(({ label, icon: Icon, count }) => (
             <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); setMobileNavOpen(false); }}>
@@ -117,11 +184,11 @@ export default function WorkspacePage() {
         </nav>
 
         <div style={{ height: 26 }} />
-        <div className="nav-label">Resources</div>
-        <nav className="nav-list" aria-label="Resources">
-          <button className="nav-item" onClick={() => notify("Documentation is coming with the first release.")}><BookOpen size={16} /><span>Documentation</span><ArrowUpRight size={12} style={{ marginLeft: "auto" }} /></button>
-          <button className="nav-item" onClick={() => notify("Help center is being prepared.")}><LifeBuoy size={16} /><span>Help & support</span></button>
-          <button className="nav-item" onClick={() => notify("Settings will be available after account setup.")}><Settings2 size={16} /><span>Settings</span></button>
+        <div style={{ height: 22 }} />
+        <div className="nav-label">Workspace tools</div>
+        <nav className="nav-list" aria-label="Workspace tools">
+          <button className={`nav-item ${activeNav === "Settings" ? "active" : ""}`} onClick={() => { setActiveNav("Settings"); setMobileNavOpen(false); }}><Settings2 size={16} /><span>Settings</span></button>
+          <button className="nav-item" onClick={() => notify("Help & documentation will be available here.")}><LifeBuoy size={16} /><span>Help & documentation</span></button>
         </nav>
 
         <div className="sidebar-spacer" />
@@ -153,9 +220,9 @@ export default function WorkspacePage() {
         <main className="content">
           <div className="page-heading">
             <div>
-              <div className="eyebrow"><span className="eyebrow-dot" /> YOUR DEVELOPMENT, WITH DIRECTION <span className="preview-badge">PREVIEW · SAMPLE DATA</span></div>
-              <h1>{isOverview ? "Your workspace, in focus." : activeNav}</h1>
-              <p>{isOverview ? "This visual preview uses sample projects and metrics. Your real workspace will appear here once project storage is connected." : activeNav === "My projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Prompt library" ? "Reusable instructions for more consistent AI-assisted development." : "A running history of the decisions and progress across your workspace."}</p>
+              <div className="eyebrow"><span className="eyebrow-dot" /> YOUR DEVELOPMENT, WITH DIRECTION <span className="preview-badge">DESIGN PREVIEW · SAMPLE DATA</span></div>
+              <h1>{isOverview ? "Make the next step obvious." : activeNav}</h1>
+              <p>{isOverview ? "A working plan for turning a product idea into clear, reviewable implementation steps." : activeNav === "Projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Prompt Studio" ? "Reusable instructions for more consistent AI-assisted development." : activeNav === "Requirements" ? "Clarify the product, its users, constraints and open questions." : activeNav === "Architecture" ? "Review system boundaries and technical decisions before implementation." : activeNav === "Planning" ? "Shape the approved direction into phases, tasks and dependencies." : activeNav === "Tasks & Progress" ? "Track what is ready, underway, blocked and supported by evidence." : activeNav === "Settings" ? "Workspace preferences and account controls." : "A running history of the decisions and progress across your workspace."}</p>
             </div>
             <Button variant="primary" onClick={() => setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> New project</Button>
           </div>
@@ -171,7 +238,7 @@ export default function WorkspacePage() {
 
               <section className="dashboard-grid">
                 <div className="panel">
-                  <div className="panel-head"><div><h2>Projects in motion</h2><p>Your latest work, with the next step always in view.</p></div><button className="text-link" onClick={() => setActiveNav("My projects")}>All projects <ArrowRight size={13} /></button></div>
+                  <div className="panel-head"><div><h2>Projects on the workbench</h2><p>Pick up a plan or start shaping a new idea.</p></div><button className="text-link" onClick={() => setActiveNav("Projects")}>All projects <ArrowRight size={13} /></button></div>
                   <div className="project-list">
                     {projects.slice(0, 4).map((project, index) => (
                       <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.name); notify(`Opened ${project.name} workspace.`); }}>
@@ -199,37 +266,54 @@ export default function WorkspacePage() {
                     <div className="next-label">Your next move</div>
                     <h3>Keep the momentum. One task at a time.</h3>
                     <p>Pick up where you left off. Your next task is ready when its prerequisites are met.</p>
-                    <button className="secondary-btn" onClick={() => { setActiveNav("My projects"); notify(`Continue ${currentProject?.name ?? "your project"} when you're ready.`); }}>Continue building <ArrowRight size={13} /></button>
+                    <button className="secondary-btn" onClick={() => { setActiveNav("Projects"); notify(`Continue ${currentProject?.name ?? "your project"} when you're ready.`); }}>Continue building <ArrowRight size={13} /></button>
                   </div>
                 </div>
               </section>
 
-              <h2 className="section-title">A peek inside your plan</h2>
+              <h2 className="section-title">From plan to implementation</h2>
               <section className="prompt-grid">
                 <div className="prompt-card"><div className="prompt-card-top"><span className="prompt-index">TASK / 003</span><span className="status">Ready to build</span></div><h3>Implement document upload validation</h3><p>Validate file type and size on the server, return clear errors, and keep uploaded documents private by default.</p><div className="tag-row"><span className="tag">API route</span><span className="tag">Validation</span><span className="tag">Security</span></div></div>
                 <div className="prompt-card"><div className="prompt-card-top"><span className="prompt-index">TASK / 004</span><span className="status">Blocked by 003</span></div><h3>Extract text from uploaded PDFs</h3><p>Build the extraction service with bounded processing, useful failure states, and tests for malformed documents.</p><div className="tag-row"><span className="tag">Processing</span><span className="tag">PDF</span><span className="tag">Tests</span></div></div>
               </section>
 
               <section className="roadmap-panel">
-                <div className="roadmap-heading"><div><div className="eyebrow"><GitBranch size={12} /> BUILD SEQUENCE</div><h2>One clear step after another.</h2><p>A quick look at how a project moves from setup to shipped software.</p></div><button className="text-link" onClick={() => notify("The full roadmap workspace is part of the next build phase.")}>Open roadmap <ArrowRight size={13} /></button></div>
+                <div className="roadmap-heading"><div><div className="eyebrow"><GitBranch size={12} /> BUILD SEQUENCE</div><h2>One decision at a time.</h2><p>PromptForge organizes the work. You stay in control of implementation.</p></div><button className="text-link" onClick={() => notify("The full roadmap workspace is part of the next build phase.")}>Open roadmap <ArrowRight size={13} /></button></div>
                 <div className="roadmap-list">
                   {roadmap.map((phase) => <div className={`roadmap-row ${phase.state}`} key={phase.number}><div className="roadmap-state">{phase.state === "complete" ? <Check size={13} /> : phase.state === "active" ? <span /> : <span className="lock-dot" />}</div><div className="roadmap-copy"><div className="roadmap-title">{phase.number} <strong>{phase.title}</strong></div><p>{phase.detail}</p></div><span className="roadmap-tasks">{phase.tasks} tasks</span><span className="roadmap-state-label">{phase.state === "complete" ? "Complete" : phase.state === "active" ? "In progress" : "Up next"}</span></div>)}
                 </div>
               </section>
             </>
-          ) : activeNav === "My projects" ? (
+          ) : activeNav === "Projects" ? (
             <section className="panel">
               <div className="panel-head"><div><h2>All projects</h2><p>Select a project to continue its development plan.</p></div><span className="status">{projects.length} projects</span></div>
               <div className="project-list">
                 {projects.map((project) => <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.name); notify(`Selected ${project.name}. Project detail view is the next build milestone.`); }}><span className="project-icon"><FolderKanban size={17} /></span><span className="project-info"><strong>{project.name}</strong><small>{project.description}</small></span><span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span><ChevronRight size={15} /></button>)}
               </div>
             </section>
-          ) : activeNav === "Prompt library" ? (
+          ) : activeNav === "Prompt Studio" ? (
             <section className="prompt-grid">
               {["Project foundation", "Database schema", "Secure API endpoint", "Accessible interface"].map((title, index) => <article className="prompt-card" key={title}><div className="prompt-card-top"><span className="prompt-index">TEMPLATE / 0{index + 1}</span><FileCode2 size={15} color="var(--violet)" /></div><h3>{title}</h3><p>A reusable starting point for focused implementation tasks, with constraints and verification steps.</p><div className="tag-row"><span className="tag">Template preview</span></div></article>)}
             </section>
           ) : (
-            <section className="panel"><div className="panel-head"><div><h2>Workspace activity</h2><p>Your implementation history will appear here.</p></div></div><div className="activity-list"><div className="activity-item"><span className="activity-marker"><CheckCircle2 size={13} /></span><span className="activity-copy"><strong>Project foundation reviewed</strong><small>Papertrail AI · Today</small></span></div><div className="activity-item"><span className="activity-marker"><Clock3 size={13} /></span><span className="activity-copy"><strong>Next task awaiting implementation</strong><small>Orbit Finance · Yesterday</small></span></div></div></section>
+            <section className="section-workbench">
+              <div className="section-workbench-heading">
+                <div className="eyebrow">{activeSection?.eyebrow ?? "WORKSPACE"}</div>
+                <h2>{activeSection?.title ?? activeNav}</h2>
+                <p>{activeSection?.description ?? "Your workspace tools and preferences."}</p>
+              </div>
+              <div className="section-workbench-grid">
+                {(activeSection?.items ?? []).map((item) => (
+                  <article className="section-workbench-card" key={item.marker}>
+                    <span className="section-card-marker">{item.marker}</span>
+                    <h3>{item.title}</h3>
+                    <p>{item.detail}</p>
+                    <span className="section-card-foot">PLANNED WORKSPACE SURFACE</span>
+                  </article>
+                ))}
+              </div>
+              <div className="section-preview-note"><ShieldCheck size={16} /><span>This is a frontend design preview. These surfaces are being organized now; project data, AI workflows and persistence are not connected in this build.</span></div>
+            </section>
           )}
         </main>
       </div>
