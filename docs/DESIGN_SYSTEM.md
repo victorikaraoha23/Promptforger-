@@ -2,11 +2,15 @@
 
 ## 1. Product design direction
 
-PromptForge should feel like a focused engineering workbench: calm enough for long sessions, expressive enough to feel memorable, and clear enough for people who are new to software development.
+PromptForge uses an editorial technical-field-notebook identity. The workspace should feel like a considered place to think and organize engineering work—not a generic dark SaaS dashboard and not a code editor.
 
-The visual identity is intentionally different from a generic white SaaS dashboard. It uses a deep ink canvas, electric violet as the primary interaction color, acid lime for progress and positive signals, and restrained cyan/coral accents for category differentiation.
+The visual system combines warm paper surfaces, deep aubergine navigation, muted violet, acid lime, burnt orange and blueprint blue. Use restrained grain, fine rules, diagram-like markers and asymmetrical editorial hierarchy to create character without reducing scanability.
 
-Do not copy another product's layout or brand. Use references for interaction patterns and technical conventions only.
+The landing page and workspace share one identity, but their jobs differ:
+- The landing page explains the product and earns trust.
+- The workspace supports focused, repeatable planning work over longer sessions.
+
+Do not simply transplant marketing layouts into the application. Keep the workspace information-dense, calm, keyboard-accessible and task-oriented.
 
 ## 2. Inspiration and product references
 
@@ -14,7 +18,7 @@ Do not copy another product's layout or brand. Use references for interaction pa
 - MorphFolio: disciplined spacing, responsive shell, understated borders, grid-based technical texture, and careful light/dark design thinking.
 - AI Slop Checker: expressive typographic hierarchy, technical labels, forensic detail, and a distinctive editorial tone.
 
-PromptForge does not reuse their pink palette. Its own palette is violet + acid lime on deep ink.
+PromptForge uses its own warm-paper and aubergine palette, with muted violet, acid lime, burnt orange and blueprint blue as restrained accents.
 
 ### External references
 - [v0](https://v0.app/docs/faqs): useful reference for a developer-oriented workspace, project context, editor/preview separation, and a Next.js + React + TypeScript + Tailwind + shadcn/ui ecosystem.
@@ -24,27 +28,25 @@ PromptForge does not reuse their pink palette. Its own palette is violet + acid 
 
 | Token | Value | Usage |
 |---|---|---|
-| Background | #171521 | Main application canvas |
-| Deep background | #12111B | Sidebar and deep surfaces |
-| Panel | #201E2C | Cards and content panels |
-| Raised panel | #272435 | Modals and elevated surfaces |
-| Primary violet | #A78BFA | Primary brand and active navigation |
-| Strong violet | #8B5CF6 | Emphasis and gradient anchors |
-| Acid lime | #D9FB78 | Primary CTA, completion, positive signal |
-| Cyan | #75D9E8 | Secondary category accent |
-| Coral | #FF8E86 | Warning/category accent |
-| Text | #F4F1FF | Primary text |
-| Muted | #A39DB8 | Secondary text |
-| Subtle | #777188 | Tertiary text |
-| Border | rgba(230,225,255,.105) | Dividers and card edges |
+| Paper background | #F4F0E7 | Main workspace canvas |
+| Paper surface | #FFFDF7 | Cards, panels and dialogs |
+| Deep aubergine | #2B1D36 | Sidebar and deep surfaces |
+| Ink | #2B2032 | Primary text |
+| Muted ink | #6F6470 | Secondary text |
+| Muted violet | #78628D | Active states and editorial accents |
+| Deep violet | #51365F | Strong emphasis |
+| Acid lime | #C6E64B | Primary action and positive state |
+| Burnt orange | #C96D43 | Caution and selected emphasis |
+| Blueprint blue | #4E7F9B | Information and technical context |
+| Border | rgba(48, 34, 56, .13) | Dividers and card edges |
 
-Keep bright colors for meaningful actions and state. Do not use every accent in every component.
+Use bright colors for meaningful actions and state. Do not use every accent in every component. Maintain text contrast on paper and aubergine surfaces.
 
 ## 4. Typography
 
-- Primary: native system sans stack for fast loading and predictable rendering.
+- Primary interface text: native sans stack for fast loading and predictable rendering.
+- Editorial headings: restrained serif display face for page-level hierarchy, not for dense UI labels.
 - Technical labels: ui-monospace for task IDs, metadata, and compact status labels.
-- Headlines: tight tracking and moderate weight; avoid oversized marketing typography inside the workspace.
 - Body copy: concise, plain-language explanations. Engineering terminology should be explained when it affects a user decision.
 
 ## 5. Layout
@@ -79,19 +81,18 @@ Avoid a large prebuilt visual theme. Compose a small set of reusable primitives 
 
 ## 8. Current implementation boundary
 
-The initial dashboard is a frontend prototype. Project rows, metrics, recent activity, roadmap phases, and credits are illustrative local data. Creating a project only updates local React state and does not persist across reloads.
+The workspace is a frontend design preview. Project rows, metrics, recent activity, roadmap phases, prompt examples and credits are illustrative local data. Creating a project only updates local React state and does not persist across reloads. Requirements, architecture, planning, task tracking and settings navigation currently communicate intended product structure; they are not backed by persistence or live workflows.
 
 Do not present this prototype as a working authenticated SaaS until persistence, authorization, and actual workflows are implemented.
 
 ## 9. Next UI work
 
-1. Public marketing landing page.
-2. Authentication screens and onboarding.
-3. New project intake and source upload states.
-4. AI analysis and clarification interface.
-5. Architecture review and approval.
-6. Roadmap editor and dependency states.
-7. Prompt detail/workspace with copy and export.
-8. Task progress, blockers, and evidence.
-9. Settings, usage, and billing screens.
-10. Full responsive and accessibility review.
+1. Complete and review the editorial workspace shell across desktop and mobile.
+2. Project detail and lifecycle views.
+3. Discovery, requirements and clarification interface.
+4. Architecture review and explicit approval.
+5. Roadmap editor, task dependencies and prompt generation.
+6. Task progress, blockers and developer-reported verification evidence.
+7. Settings, usage and account controls.
+8. Connect the UI to authenticated persistence and real workflows only after the data and authorization model is implemented.
+9. Full responsive and accessibility review.
