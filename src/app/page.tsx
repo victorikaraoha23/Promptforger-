@@ -1,12 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Activity, ArrowRight, ArrowUpRight, Bell, BookOpen,
   Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clock3,
   Command, Compass, FileCode2, FileText, FolderKanban, GitBranch,
   Layers3, LayoutDashboard, LifeBuoy, ListChecks, Menu, MoreHorizontal,
-  Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, X, Zap
+  Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, Zap
 } from "lucide-react";
 
 type Project = {
@@ -145,7 +147,7 @@ export default function HomePage() {
               <h1>{isOverview ? "Good evening, Victor." : activeNav}</h1>
               <p>{isOverview ? "A clear plan makes a better build. Here’s where your projects stand." : activeNav === "My projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Prompt library" ? "Reusable instructions for more consistent AI-assisted development." : "A running history of the decisions and progress across your workspace."}</p>
             </div>
-            <button className="primary-btn" onClick={() => setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> New project</button>
+            <Button variant="primary" onClick={() => setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> New project</Button>
           </div>
 
           {isOverview ? (
@@ -222,21 +224,21 @@ export default function HomePage() {
         </main>
       </div>
 
-      {modalOpen ? (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalOpen(false); }}>
-          <section className="modal" role="dialog" aria-modal="true" aria-labelledby="new-project-title">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}><span className="eyebrow" style={{ margin: 0 }}><Sparkles size={12} /> START WITH THE IDEA</span><button className="icon-action" aria-label="Close dialog" onClick={() => setModalOpen(false)}><X size={15} /></button></div>
-            <h2 id="new-project-title">Give your next idea a direction.</h2>
-            <p>Start with a name and a short description. We’ll turn it into a structured project plan in the next step.</p>
-            <label htmlFor="project-name">Project name</label>
-            <input id="project-name" autoFocus placeholder="e.g. A marketplace for local makers" value={projectName} onChange={(event) => setProjectName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") createProject(); }} />
-            <div style={{ height: 13 }} />
-            <label htmlFor="project-description">What are you building? <span style={{ color: "var(--subtle)", fontWeight: 400 }}>(optional)</span></label>
-            <input id="project-description" placeholder="A sentence or two about the product…" value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} />
-            <div className="modal-actions"><button className="secondary-btn" onClick={() => setModalOpen(false)}>Cancel</button><button className="primary-btn" disabled={!projectName.trim()} onClick={createProject}>Create project <ArrowRight size={13} /></button></div>
-          </section>
-        </div>
-      ) : null}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="modal">
+          <DialogHeader>
+            <span className="eyebrow" style={{ margin: 0 }}><Sparkles size={12} /> START WITH THE IDEA</span>
+            <DialogTitle id="new-project-title">Give your next idea a direction.</DialogTitle>
+            <DialogDescription>Start with a name and a short description. We’ll turn it into a structured project plan in the next step.</DialogDescription>
+          </DialogHeader>
+          <label htmlFor="project-name">Project name</label>
+          <input id="project-name" autoFocus placeholder="e.g. A marketplace for local makers" value={projectName} onChange={(event) => setProjectName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") createProject(); }} />
+          <div style={{ height: 13 }} />
+          <label htmlFor="project-description">What are you building? <span style={{ color: "var(--subtle)", fontWeight: 400 }}>(optional)</span></label>
+          <input id="project-description" placeholder="A sentence or two about the product…" value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} />
+          <div className="modal-actions"><Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button><Button variant="primary" disabled={!projectName.trim()} onClick={createProject}>Create project <ArrowRight size={13} /></Button></div>
+        </DialogContent>
+      </Dialog>
 
       {toast ? <div role="status" aria-live="polite" className="toast">{toast}</div> : null}
     </div>
