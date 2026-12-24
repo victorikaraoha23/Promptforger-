@@ -1,13 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Activity, ArrowRight, Bell,
   Check, ChevronDown, ChevronRight, CircleHelp,
   Command, Compass, FileCode2, FileText, FolderKanban, GitBranch,
-  Layers3, LayoutDashboard, LifeBuoy, ListChecks, Menu, MoreHorizontal,
+  Layers3, LayoutDashboard, LifeBuoy, ListChecks, LogOut, Menu, MoreHorizontal,
   Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, Zap
 } from "lucide-react";
 
@@ -15,7 +17,7 @@ type RequirementCategory = "Functional" | "Non-functional" | "Constraint" | "Ass
 type RequirementPriority = "Must" | "Should" | "Could";
 type RequirementStatus = "Draft" | "Needs review" | "Approved";
 type Requirement = {
-  id: number;
+  id: string;
   title: string;
   description: string;
   category: RequirementCategory;
@@ -28,8 +30,10 @@ const requirementCategories: RequirementCategory[] = ["Functional", "Non-functio
 const requirementPriorities: RequirementPriority[] = ["Must", "Should", "Could"];
 const requirementStatuses: RequirementStatus[] = ["Draft", "Needs review", "Approved"];
 
+type ProjectFile = { id: string; storage_path: string; file_name: string; mime_type: string; size_bytes: number };
+
 type Project = {
-  id: number;
+  id: string;
   name: string;
   description: string;
   stack: string[];
@@ -38,12 +42,6 @@ type Project = {
   updated: string;
   source?: string;
 };
-
-const initialProjects: Project[] = [
-  { id: 1, name: "Papertrail AI", description: "A calm workspace for reading, understanding and discussing long documents.", stack: ["Next.js", "Supabase", "AI"], progress: 68, phase: "AI summarization", updated: "Updated 24 min ago" },
-  { id: 2, name: "Orbit Finance", description: "Personal finance tools that turn scattered transactions into clear decisions.", stack: ["React", "FastAPI", "Postgres"], progress: 34, phase: "Core dashboard", updated: "Updated yesterday" },
-  { id: 3, name: "Studio Queue", description: "A lightweight booking and client workflow for independent creative studios.", stack: ["Next.js", "Stripe"], progress: 12, phase: "Project foundation", updated: "Updated 3 days ago" }
-];
 
 const navItems = [
   { label: "Overview", icon: LayoutDashboard },
@@ -64,7 +62,9 @@ const roadmap = [
 ];
 
 export default function WorkspacePage() {
-  const [projects, setProjects] = useState(initialProjects);
+  const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
+  const [projects, setProjects] = useState<Project[]>([]);
   const [activeNav, setActiveNav] = useState("Overview");
   const [modalOpen, setModalOpen] = useState(false);
   const [projectName, setProjectName] = useState("");
@@ -75,98 +75,118 @@ export default function WorkspacePage() {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState("");
-  const [activeProject, setActiveProject] = useState("Papertrail AI");
-  const [requirementsByProject, setRequirementsByProject] = useState<Record<number, Requirement[]>>({
-    1: [
-      { id: 101, title: "Readers can upload a document", description: "A signed-in reader can add a supported document to their private library.", category: "Functional", priority: "Must", status: "Approved", acceptanceCriteria: "Supported files are accepted. Unsupported files show a clear error. The document appears in the reader's library after processing." },
-      { id: 102, title: "Document processing must be resilient", description: "A temporary processing failure must not lose the original upload or leave the user without an explanation.", category: "Non-functional", priority: "Must", status: "Needs review", acceptanceCriteria: "Failures are visible, retryable and do not create duplicate documents." },
-      { id: 103, title: "Which file formats are in scope?", description: "Confirm the initial supported formats before implementation.", category: "Open question", priority: "Should", status: "Draft", acceptanceCriteria: "Product owner confirms the v1 format list." }
-    ]
-  });
+  const [activeProject, setActiveProject] = useState("");
+  const [userEmail, setUserEmail] = useState("");
+  const [dataLoading, setDataLoading] = useState(true);
+  const [requirementsByProject, setRequirementsByProject] = useState<Record<string, Requirement[]>>({});
+  const [projectFilesByProject, setProjectFilesByProject] = useState<Record<string, ProjectFile[]>>({});
   const [requirementFilter, setRequirementFilter] = useState("All");
   const [requirementFormOpen, setRequirementFormOpen] = useState(false);
-  const [editingRequirementId, setEditingRequirementId] = useState<number | null>(null);
-  const [requirementDraft, setRequirementDraft] = useState<Omit<Requirement, "id">>({
-    title: "", description: "", category: "Functional", priority: "Must", status: "Draft", acceptanceCriteria: ""
-  });
+  const [editingRequirementId, setEditingRequirementId] = useState<string | null>(null);
+  const [requirementDraft, setRequirementDraft] = useState<Omit<Requirement, "id">>({ title: "", description: "", category: "Functional", priority: "Must", status: "Draft", acceptanceCriteria: "" });
+  const currentProject = useMemo(() => projects.find((project) => project.id === activeProject) ?? projects[0], [projects, activeProject]);
 
-  const currentProject = useMemo(() => projects.find((project) => project.name === activeProject) ?? projects[0], [projects, activeProject]);
+  function notify(message: string) { setToast(message); window.setTimeout(() => setToast(""), 2600); }
 
-  function notify(message: string) {
-    setToast(message);
-    window.setTimeout(() => setToast(""), 2600);
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setDataLoading(true);
+      const [{ data: { user } }, { data, error }] = await Promise.all([
+        supabase.auth.getUser(),
+        supabase.from("projects").select("*").order("updated_at", { ascending: false })
+      ]);
+      if (cancelled) return;
+      if (error) notify(error.message);
+      setUserEmail(user?.email ?? "");
+      const rows = (data ?? []).map((row) => ({ id: row.id, name: row.name, description: row.description ?? "", stack: row.stack ?? [], progress: row.progress ?? 0, phase: row.phase ?? "Project discovery", updated: new Date(row.updated_at).toLocaleDateString(), source: row.source })) as Project[];
+      setProjects(rows); setActiveProject((current) => current || rows[0]?.id || ""); setDataLoading(false);
+    }
+    void load(); return () => { cancelled = true; };
+  }, [supabase]);
+
+  useEffect(() => {
+    if (!activeProject) return;
+    let cancelled = false;
+    async function loadFiles() {
+      const { data, error } = await supabase.from("project_files").select("id, storage_path, file_name, mime_type, size_bytes").eq("project_id", activeProject).order("created_at", { ascending: false });
+      if (cancelled) return;
+      if (error) { notify(error.message); return; }
+      setProjectFilesByProject((current) => ({ ...current, [activeProject]: (data ?? []) as ProjectFile[] }));
+    }
+    void loadFiles(); return () => { cancelled = true; };
+  }, [activeProject, supabase]);
+
+  useEffect(() => {
+    if (!activeProject) return;
+    let cancelled = false;
+    async function load() {
+      const { data, error } = await supabase.from("requirements").select("*").eq("project_id", activeProject).order("position").order("created_at");
+      if (cancelled) return;
+      if (error) { notify(error.message); return; }
+      setRequirementsByProject((current) => ({ ...current, [activeProject]: (data ?? []).map((row) => ({ id: row.id, title: row.title, description: row.description, category: row.category, priority: row.priority, status: row.status, acceptanceCriteria: row.acceptance_criteria })) as Requirement[] }));
+    }
+    void load(); return () => { cancelled = true; };
+  }, [activeProject, supabase]);
+
+  async function createProject() {
+    const name = projectName.trim(); if (!name) return;
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) { notify("Your session expired. Sign in again."); return; }
+    const { data, error } = await supabase.from("projects").insert({ owner_id: user.id, name, description: projectDescription.trim() || "A new idea, ready to become a well-planned build.", source: sourceType, github_url: githubUrl.trim() || null, stack: [], progress: 0, phase: "Project discovery" }).select("*").single();
+    if (error || !data) { notify(error?.message ?? "Project could not be created."); return; }
+    let uploaded = 0;
+    for (const file of selectedFiles) {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+      const path = `${user.id}/${data.id}/${crypto.randomUUID()}-${safeName}`;
+      const contentType = file.type || "text/plain";
+      const { error: uploadError } = await supabase.storage.from("project-assets").upload(path, file, { upsert: false, contentType });
+      if (uploadError) {
+        notify(`${file.name} could not be uploaded: ${uploadError.message}`);
+      } else {
+        const { error: recordError } = await supabase.from("project_files").insert({ project_id: data.id, owner_id: user.id, storage_path: path, file_name: file.name, mime_type: contentType, size_bytes: file.size });
+        if (recordError) {
+          await supabase.storage.from("project-assets").remove([path]);
+          notify(`${file.name} could not be attached to the project: ${recordError.message}`);
+        } else uploaded++;
+      }
+    }
+    const project: Project = { id: data.id, name: data.name, description: data.description, stack: data.stack ?? [], progress: data.progress ?? 0, phase: data.phase ?? "Project discovery", updated: "Created just now", source: data.source };
+    setProjects((current) => [project, ...current]); setActiveProject(data.id); setProjectName(""); setProjectDescription(""); setGithubUrl(""); setSelectedFiles([]); setIntakeStep(1); setSourceType("idea"); setModalOpen(false); setActiveNav("Projects"); notify(uploaded ? "Project created and files uploaded." : "Project workspace created.");
   }
 
-  function createProject() {
-    const name = projectName.trim();
-    if (!name) return;
-    const nextProject: Project = {
-      id: Date.now(),
-      name,
-      description: [projectDescription.trim() || "A new idea, ready to become a well-planned build.", githubUrl.trim() ? `GitHub: ${githubUrl.trim()}` : "", selectedFiles.length ? `Selected files: ${selectedFiles.map((file) => file.name).join(", ")}` : ""].filter(Boolean).join("\n\n"),
-      stack: ["Not decided"],
-      progress: 0,
-      phase: "Project discovery",
-      updated: "Created just now",
-      source: sourceType
-    };
-    setProjects((current) => [nextProject, ...current]);
-    setActiveProject(name);
-    setProjectName("");
-    setProjectDescription("");
-    setGithubUrl("");
-    setSelectedFiles([]);
-    setIntakeStep(1);
-    setSourceType("idea");
-    setModalOpen(false);
-    setActiveNav("Projects");
-    notify("Project workspace created.");
-  }
-
-  const currentRequirements = requirementsByProject[currentProject?.id ?? 0] ?? [];
+  const currentRequirements = requirementsByProject[currentProject?.id ?? ""] ?? [];
+  const currentProjectFiles = projectFilesByProject[currentProject?.id ?? ""] ?? [];
   const visibleRequirements = requirementFilter === "All" ? currentRequirements : currentRequirements.filter((item) => item.category === requirementFilter);
+  function openNewRequirement() { setEditingRequirementId(null); setRequirementDraft({ title: "", description: "", category: "Functional", priority: "Must", status: "Draft", acceptanceCriteria: "" }); setRequirementFormOpen(true); }
+  function editRequirement(item: Requirement) { setEditingRequirementId(item.id); setRequirementDraft({ title: item.title, description: item.description, category: item.category, priority: item.priority, status: item.status, acceptanceCriteria: item.acceptanceCriteria }); setRequirementFormOpen(true); }
 
-  function openNewRequirement() {
-    setEditingRequirementId(null);
-    setRequirementDraft({ title: "", description: "", category: "Functional", priority: "Must", status: "Draft", acceptanceCriteria: "" });
-    setRequirementFormOpen(true);
-  }
-
-  function editRequirement(item: Requirement) {
-    setEditingRequirementId(item.id);
-    setRequirementDraft({ title: item.title, description: item.description, category: item.category, priority: item.priority, status: item.status, acceptanceCriteria: item.acceptanceCriteria });
-    setRequirementFormOpen(true);
-  }
-
-  function saveRequirement() {
+  async function saveRequirement() {
     if (!requirementDraft.title.trim() || !currentProject) return;
-    setRequirementsByProject((current) => {
-      const existing = current[currentProject.id] ?? [];
-      const next = editingRequirementId === null
-        ? [...existing, { ...requirementDraft, id: Date.now(), title: requirementDraft.title.trim() }]
-        : existing.map((item) => item.id === editingRequirementId ? { ...requirementDraft, id: item.id, title: requirementDraft.title.trim() } : item);
-      return { ...current, [currentProject.id]: next };
-    });
-    setRequirementFormOpen(false);
-    setEditingRequirementId(null);
-    notify(editingRequirementId === null ? "Requirement added to this project." : "Requirement updated.");
+    const { data: { user } } = await supabase.auth.getUser(); if (!user) { notify("Your session expired. Sign in again."); return; }
+    const payload = { project_id: currentProject.id, owner_id: user.id, title: requirementDraft.title.trim(), description: requirementDraft.description, category: requirementDraft.category, priority: requirementDraft.priority, status: requirementDraft.status, acceptance_criteria: requirementDraft.acceptanceCriteria };
+    const result = editingRequirementId ? await supabase.from("requirements").update(payload).eq("id", editingRequirementId).eq("project_id", currentProject.id) : await supabase.from("requirements").insert(payload);
+    if (result.error) { notify(result.error.message); return; }
+    const { data, error } = await supabase.from("requirements").select("*").eq("project_id", currentProject.id).order("position").order("created_at");
+    if (error) { notify("Saved, but the register could not refresh."); return; }
+    setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (data ?? []).map((row) => ({ id: row.id, title: row.title, description: row.description, category: row.category, priority: row.priority, status: row.status, acceptanceCriteria: row.acceptance_criteria })) as Requirement[] }));
+    setRequirementFormOpen(false); setEditingRequirementId(null); notify(editingRequirementId ? "Requirement updated." : "Requirement added to this project.");
   }
 
-  function updateRequirement(id: number, update: Partial<Requirement>) {
+  async function updateRequirement(id: string, update: Partial<Requirement>) {
     if (!currentProject) return;
-    setRequirementsByProject((current) => ({
-      ...current,
-      [currentProject.id]: (current[currentProject.id] ?? []).map((item) => item.id === id ? { ...item, ...update } : item)
-    }));
+    const db: Record<string, string> = {};
+    if (update.status) db.status = update.status; if (update.priority) db.priority = update.priority; if (update.category) db.category = update.category; if (update.title) db.title = update.title; if (update.description !== undefined) db.description = update.description; if (update.acceptanceCriteria !== undefined) db.acceptance_criteria = update.acceptanceCriteria;
+    const { error } = await supabase.from("requirements").update(db).eq("id", id).eq("project_id", currentProject.id);
+    if (error) { notify(error.message); return; }
+    setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).map((item) => item.id === id ? { ...item, ...update } : item) }));
   }
 
-  function deleteRequirement(id: number) {
+  async function deleteRequirement(id: string) {
     if (!currentProject) return;
-    setRequirementsByProject((current) => ({
-      ...current,
-      [currentProject.id]: (current[currentProject.id] ?? []).filter((item) => item.id !== id)
-    }));
-    notify("Requirement removed.");
+    const { error } = await supabase.from("requirements").delete().eq("id", id).eq("project_id", currentProject.id);
+    if (error) { notify(error.message); return; }
+    setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).filter((item) => item.id !== id) })); notify("Requirement removed.");
   }
 
   const isOverview = activeNav === "Overview";
@@ -275,8 +295,8 @@ export default function WorkspacePage() {
         </div>
         <div className="profile-row">
           <div className="profile-avatar">VI</div>
-          <div className="profile-copy"><strong>Workspace owner</strong><small>Free plan · Preview</small></div>
-          <MoreHorizontal size={17} color="var(--subtle)" />
+          <div className="profile-copy"><strong>{userEmail || "Workspace owner"}</strong><small>Personal workspace</small></div>
+          <button type="button" aria-label="Sign out" onClick={async () => { await supabase.auth.signOut(); router.replace("/login"); }}><LogOut size={16} color="var(--subtle)" /></button>
         </div>
       </aside>
 
@@ -296,11 +316,11 @@ export default function WorkspacePage() {
         <main className="content">
           <div className="page-heading">
             <div>
-              <div className="eyebrow"><span className="eyebrow-dot" /> YOUR DEVELOPMENT, WITH DIRECTION <span className="preview-badge">DESIGN PREVIEW · SAMPLE DATA</span></div>
+              <div className="eyebrow"><span className="eyebrow-dot" /> YOUR DEVELOPMENT, WITH DIRECTION <span className="preview-badge">{dataLoading ? "SYNCING WORKSPACE" : "LIVE WORKSPACE DATA"}</span></div>
               <h1>{isOverview ? "Make the next step obvious." : activeNav === "Project detail" ? currentProject?.name ?? "Project workspace" : activeNav}</h1>
               <p>{isOverview ? "A working plan for turning a product idea into clear, reviewable implementation steps." : activeNav === "Project detail" ? "A single place to understand the brief, see the current state and decide what comes next." : activeNav === "Projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Prompt Studio" ? "Reusable instructions for more consistent AI-assisted development." : activeNav === "Requirements" ? "Clarify the product, its users, constraints and open questions." : activeNav === "Architecture" ? "Review system boundaries and technical decisions before implementation." : activeNav === "Planning" ? "Shape the approved direction into phases, tasks and dependencies." : activeNav === "Tasks & Progress" ? "Track what is ready, underway, blocked and supported by evidence." : activeNav === "Settings" ? "Workspace preferences and account controls." : "A running history of the decisions and progress across your workspace."}</p>
             </div>
-            <Button variant="primary" onClick={() => activeNav === "Requirements" ? openNewRequirement() : setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> {activeNav === "Requirements" ? "Add requirement" : "New project"}</Button>
+            <Button variant="primary" onClick={() => activeNav === "Requirements" && currentProject ? openNewRequirement() : setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> {activeNav === "Requirements" && currentProject ? "Add requirement" : "New project"}</Button>
           </div>
 
           {isOverview ? (
@@ -317,7 +337,7 @@ export default function WorkspacePage() {
                   <div className="panel-head"><div><h2>Projects on the workbench</h2><p>Pick up a plan or start shaping a new idea.</p></div><button className="text-link" onClick={() => setActiveNav("Projects")}>All projects <ArrowRight size={13} /></button></div>
                   <div className="project-list">
                     {projects.slice(0, 4).map((project, index) => (
-                      <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.name); setActiveNav("Project detail"); }}>
+                      <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.id); setActiveNav("Project detail"); }}>
                         <span className="project-icon">{index === 0 ? <FileText size={17} /> : index === 1 ? <Layers3 size={17} /> : <Compass size={17} />}</span>
                         <span className="project-info"><strong>{project.name}</strong><small>{project.phase} · {project.updated}</small></span>
                         <span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span>
@@ -364,7 +384,7 @@ export default function WorkspacePage() {
             <section className="panel">
               <div className="panel-head"><div><h2>All projects</h2><p>Select a project to continue its development plan.</p></div><span className="status">{projects.length} projects</span></div>
               <div className="project-list">
-                {projects.map((project) => <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.name); setActiveNav("Project detail"); }}><span className="project-icon"><FolderKanban size={17} /></span><span className="project-info"><strong>{project.name}</strong><small>{project.description}</small></span><span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span><ChevronRight size={15} /></button>)}
+                {projects.map((project) => <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.id); setActiveNav("Project detail"); }}><span className="project-icon"><FolderKanban size={17} /></span><span className="project-info"><strong>{project.name}</strong><small>{project.description}</small></span><span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span><ChevronRight size={15} /></button>)}
               </div>
             </section>
           ) : activeNav === "Requirements" ? (
@@ -481,6 +501,11 @@ export default function WorkspacePage() {
                     <div className="detail-stack">{(currentProject?.stack ?? []).map((item) => <span key={item}>{item}</span>)}</div>
                     <p className="detail-muted">Stack choices can be reviewed and confirmed during architecture planning.</p>
                   </article>
+                  <article className="detail-aside-card">
+                    <span className="detail-kicker">SOURCE MATERIAL</span>
+                    <h3>Project files</h3>
+                    {currentProjectFiles.length ? <div className="project-file-list">{currentProjectFiles.map((file) => <button type="button" key={file.id} onClick={async () => { const { data, error } = await supabase.storage.from("project-assets").createSignedUrl(file.storage_path, 60); if (error || !data) notify(error?.message ?? "File could not be opened."); else window.open(data.signedUrl, "_blank", "noopener,noreferrer"); }}><FileText size={14} /><span>{file.file_name}</span><small>{(file.size_bytes / 1024).toFixed(0)} KB</small></button>)}</div> : <p className="detail-muted">No source files attached. Add a README, specification, or project document when creating a project.</p>}
+                  </article>
                   <article className="detail-aside-card detail-boundary-card">
                     <ShieldCheck size={18} />
                     <h3>You stay in control.</h3>
@@ -540,7 +565,7 @@ export default function WorkspacePage() {
             <div className="intake-fields">
               <div><label htmlFor="project-name">Project name</label><input id="project-name" autoFocus maxLength={80} placeholder="e.g. A marketplace for local makers" value={projectName} onChange={(event) => setProjectName(event.target.value)} /></div>
               {sourceType === "github" ? <div><label htmlFor="github-url">GitHub repository URL</label><input id="github-url" type="url" placeholder="https://github.com/owner/repository" value={githubUrl} onChange={(event) => setGithubUrl(event.target.value)} /><small className="field-hint">Repository access and analysis are not connected in this preview.</small></div> : null}
-              {sourceType === "files" ? <div><label htmlFor="project-files">Select project documents</label><input id="project-files" type="file" multiple accept=".md,.txt,.pdf,.docx,.json,.yaml,.yml,.ts,.tsx,.js,.jsx,.py" onChange={(event) => setSelectedFiles(Array.from(event.target.files ?? []))} /><small className="field-hint">Files are selected in your browser only. They are not uploaded or processed yet.</small>{selectedFiles.length ? <div className="selected-files">{selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024).toFixed(0)} KB</span>)}</div> : null}</div> : null}
+              {sourceType === "files" ? <div><label htmlFor="project-files">Select project documents</label><input id="project-files" type="file" multiple accept=".md,.txt,.pdf,.docx,.json,.yaml,.yml,.ts,.tsx,.js,.jsx,.py" onChange={(event) => setSelectedFiles(Array.from(event.target.files ?? []))} /><small className="field-hint">Files are uploaded to private project storage (25 MB per file). Content extraction comes next.</small>{selectedFiles.length ? <div className="selected-files">{selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024).toFixed(0)} KB</span>)}</div> : null}</div> : null}
               <div><label htmlFor="project-description">{sourceType === "readme" ? "Paste your README or specification" : "What are you building?"} <span className="optional-label">(optional)</span></label><textarea id="project-description" rows={5} maxLength={12000} placeholder={sourceType === "readme" ? "Paste your README, product requirements, or technical specification…" : "Describe the problem, intended users, and what the product should do…"} value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /><small className="field-hint">{projectDescription.length.toLocaleString()} / 12,000 characters</small></div>
             </div>
           ) : null}
