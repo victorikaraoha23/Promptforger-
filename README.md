@@ -8,7 +8,7 @@ The initial product is a planning and workflow control layer for AI-assisted sof
 
 ## Current build status
 
-The application now has Supabase email/password authentication, a protected workspace route, persistent project and requirements records, and private project-file uploads. Architecture planning, task tracking, AI analysis, and prompt generation are still future build slices; do not treat their current presentation as working functionality.
+The MVP now includes Supabase authentication, persistent project and requirements records, private source uploads, AI-assisted discovery, architecture proposals, dependency-aware implementation roadmaps, task tracking, prompt handoff, and project activity history. AI-generated artifacts are saved for review; users approve planning stages before the next stage unlocks.
 
 ## Run locally
 
@@ -19,7 +19,7 @@ npm ci
 npm run dev
 ```
 
-Copy `.env.example` to `.env.local` and supply the PromptForge Supabase URL and publishable key. Then open http://localhost:3000.
+Copy `.env.example` to `.env.local` and supply the PromptForge Supabase URL and publishable key. Add an `AI_GATEWAY_API_KEY` for local AI planning. `AI_GATEWAY_MODEL` defaults to `google/gemini-2.5-flash-lite`; choose another current `provider/model` ID from the Vercel AI Gateway model catalogue if required. Vercel deployments use AI Gateway OIDC when enabled for the project. Then open http://localhost:3000.
 
 In Supabase Dashboard → Authentication → URL Configuration, set the Site URL to `https://promptforger-alpha.vercel.app` and add these redirect URLs:
 
@@ -45,7 +45,7 @@ npm run check
 - shadcn/ui-compatible component configuration and Radix UI primitives
 - Lucide icons
 - Supabase Auth + Postgres + private Storage
-- ESLint
+- ESLint\n- Vercel AI Gateway + AI SDK structured generation\n- Playwright Chromium end-to-end tests
 
 ### Supabase resources
 
@@ -55,7 +55,7 @@ npm run check
 - `project-assets`: private Storage bucket; files are stored under `<user-id>/<project-id>/...`, with a 25 MB per-file limit.
 - Row Level Security is enabled on all application tables and Storage object policies restrict access to the signed-in user's folder.
 
-Database migrations live in `supabase/migrations/`. The Vercel project has `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` configured for production, preview, and development.
+Database migrations live in `supabase/migrations/`. Apply pending migrations to the linked Supabase project before deploying the matching application version. Supported source inputs include PDF, DOCX, plain text, Markdown, JSON, YAML, common source-code text files, and PNG/JPEG/WebP images. Public GitHub repository README files can be read; private GitHub repository access is not part of this MVP. Per-file upload size is limited to 25 MB, with a 60 MB total source-processing cap per generation request and 5 MB per image included in AI analysis. AI planning is limited to 20 successful generations per user per rolling 24-hour period. The Vercel project has `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` configured for production, preview, and development.
 
 ## Documentation
 

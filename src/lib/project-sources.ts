@@ -1,0 +1,65 @@
+import mammoth from "mammoth";
+import { PDFParse } from "pdf-parse";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+const MAX_TEXT_PER_FILE = 18_000;
+const MAX_TOTAL_TEXT = 65_000;
+const ALLOWED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+
+export async function extractProjectSources(supabase: SupabaseClient, userId: string, projectId: string) {
+  const { data: files, error } = await supabase.from("project_files")
+    .select("id, storage_path, file_name, mime_type, size_bytes")
+    .eq("project_id", projectId).eq("owner_id", userId).order("created_at", { ascending: true });
+  if (error) throw new Error("Could not load project source files.");
+
+  const textParts: string[] = [];
+  const images: Array<{ data: Uint8Array; mediaType: string; name: string }> = [];
+  const failures: string[] = [];
+  let totalText = 0;
+  let totalBytes = 0;
+
+  for (const file of files ?? []) {
+    if (totalText >= MAX_TOTAL_TEXT) break;
+    totalBytes += Number(file.size_bytes);
+    if (totalBytes > 60 * 1024 * 1024) {
+      failures.push("Source files exceed the 60 MB total processing limit.");
+      break;
+    }
+    const mimeType = file.mime_type || "application/octet-stream";
+    const supported = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "text/markdown", "application/json", "application/yaml", "text/yaml", "text/x-yaml", "application/javascript", "text/javascript", "text/typescript"].includes(mimeType) || ALLOWED_IMAGE_TYPES.has(mimeType);
+    if (!supported) { failures.push(`${file.file_name}: unsupported file type`); continue; }
+
+    const { data: blob, error: downloadError } = await supabase.storage.from("project-assets").download(file.storage_path);
+    if (downloadError || !blob) { failures.push(`${file.file_name}: could not be downloaded from private storage`); continue; }
+
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    try {
+      if (ALLOWED_IMAGE_TYPES.has(mimeType)) {
+        if (bytes.byteLength > 5 * 1024 * 1024) { failures.push(`${file.file_name}: image exceeds the 5 MB analysis limit`); continue; }
+        if (images.length < 4) images.push({ data: bytes, mediaType: mimeType, name: file.file_name });
+        continue;
+      }
+      let extracted = "";
+      if (mimeType === "application/pdf") {
+        const parser = new PDFParse({ data: bytes });
+        try { extracted = (await parser.getText()).text; } finally { await parser.destroy(); }
+      } else if (mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
+        extracted = (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value;
+      } else {
+        extracted = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      }
+      const trimmed = extracted.replace(/\u0000/g, "").trim().slice(0, MAX_TEXT_PER_FILE);
+      if (!trimmed) { failures.push(`${file.file_name}: no readable text found`); continue; }
+      const bounded = trimmed.slice(0, MAX_TOTAL_TEXT - totalText);
+      textParts.push(`SOURCE: ${file.file_name}\n${bounded}`);
+      totalText += bounded.length;
+      await supabase.from("project_files").update({ extracted_text: bounded, processing_status: "ready", processing_error: null })
+        .eq("id", file.id).eq("project_id", projectId).eq("owner_id", userId);
+    } catch {
+      failures.push(`${file.file_name}: could not extract readable content`);
+      await supabase.from("project_files").update({ processing_status: "failed", processing_error: "Could not extract readable content from this file." })
+        .eq("id", file.id).eq("project_id", projectId).eq("owner_id", userId);
+    }
+  }
+  return { text: textParts.join("\n\n"), images, failures };
+}

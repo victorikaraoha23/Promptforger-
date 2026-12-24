@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { WorkflowPanel } from "@/components/workspace/WorkflowPanel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -10,7 +11,7 @@ import {
   Check, ChevronDown, ChevronRight, CircleHelp,
   Command, Compass, FileCode2, FileText, FolderKanban, GitBranch,
   Layers3, LayoutDashboard, LifeBuoy, ListChecks, LogOut, Menu, MoreHorizontal,
-  Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, Zap
+  Plus, Search, Settings2, ShieldCheck, Sparkles, Trash2, WandSparkles
 } from "lucide-react";
 
 type RequirementCategory = "Functional" | "Non-functional" | "Constraint" | "Assumption" | "Open question";
@@ -41,11 +42,12 @@ type Project = {
   phase: string;
   updated: string;
   source?: string;
+  archived_at?: string | null;
 };
 
 const navItems = [
   { label: "Overview", icon: LayoutDashboard },
-  { label: "Projects", icon: FolderKanban, count: "3" },
+  { label: "Projects", icon: FolderKanban, count: true },
   { label: "Requirements", icon: FileText },
   { label: "Architecture", icon: Layers3 },
   { label: "Planning", icon: Compass },
@@ -54,17 +56,45 @@ const navItems = [
   { label: "Activity", icon: Activity }
 ];
 
-const roadmap = [
-  { number: "01", title: "Project foundation", detail: "App shell, tooling and environment", state: "complete", tasks: "4 / 4" },
-  { number: "02", title: "Authentication & data", detail: "Accounts, schema and access rules", state: "complete", tasks: "6 / 6" },
-  { number: "03", title: "Core product experience", detail: "Document workspace and interactions", state: "active", tasks: "3 / 7" },
-  { number: "04", title: "AI summarization", detail: "Provider integration and structured output", state: "locked", tasks: "0 / 5" }
-];
+
+
+const MAX_PROJECT_FILE_SIZE = 25 * 1024 * 1024;
+const PROJECT_FILE_TYPES: Record<string, string> = {
+  pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  txt: "text/plain", md: "text/markdown", markdown: "text/markdown", json: "application/json",
+  yaml: "application/yaml", yml: "application/yaml", ts: "text/typescript", tsx: "text/typescript",
+  js: "application/javascript", jsx: "application/javascript", py: "text/plain",
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp",
+};
+
+async function uploadProjectFile(supabase: ReturnType<typeof createClient>, userId: string, projectId: string, file: File): Promise<string | null> {
+  if (file.size > MAX_PROJECT_FILE_SIZE) return "File exceeds the 25 MB limit.";
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const contentType = PROJECT_FILE_TYPES[extension];
+  if (!contentType) return "This file type is not supported.";
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-120);
+  const path = `${userId}/${projectId}/${crypto.randomUUID()}-${safeName}`;
+  const { error: uploadError } = await supabase.storage.from("project-assets").upload(path, file, { upsert: false, contentType });
+  if (uploadError) return uploadError.message;
+  const { error: recordError } = await supabase.from("project_files").insert({
+    project_id: projectId, owner_id: userId, storage_path: path, file_name: file.name,
+    mime_type: contentType, size_bytes: file.size,
+  });
+  if (recordError) {
+    await supabase.storage.from("project-assets").remove([path]);
+    return recordError.message;
+  }
+  return null;
+}
 
 export default function WorkspacePage() {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
+  const [workspaceStats, setWorkspaceStats] = useState({ totalTasks: 0, completedTasks: 0, prompts: 0, requirements: 0 });
+  const [recentActivity, setRecentActivity] = useState<Array<{ id: string; summary: string; created_at: string; project_id: string }>>([]);
+  const [nextTasks, setNextTasks] = useState<Array<{ id: string; title: string; description: string; phase: string; status: string; project_id: string }>>([]);
+  const [stageStatus, setStageStatus] = useState<Record<string, boolean>>({});
   const [activeNav, setActiveNav] = useState("Overview");
   const [modalOpen, setModalOpen] = useState(false);
   const [projectName, setProjectName] = useState("");
@@ -82,11 +112,21 @@ export default function WorkspacePage() {
   const [projectFilesByProject, setProjectFilesByProject] = useState<Record<string, ProjectFile[]>>({});
   const [requirementFilter, setRequirementFilter] = useState("All");
   const [requirementFormOpen, setRequirementFormOpen] = useState(false);
+  const [requirementProjectId, setRequirementProjectId] = useState<string | null>(null);
+  const [savingRequirement, setSavingRequirement] = useState(false);
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [failedUploads, setFailedUploads] = useState<Array<{ file: File; error: string }>>([]);
+  const [failedUploadProjectId, setFailedUploadProjectId] = useState<string | null>(null);
+  const [retryingUploads, setRetryingUploads] = useState(false);
+  const [uploadingAdditionalFiles, setUploadingAdditionalFiles] = useState(false);
+  const [projectEditOpen, setProjectEditOpen] = useState(false);
+  const [projectEditDraft, setProjectEditDraft] = useState({ name: "", description: "" });
+  const [projectActionBusy, setProjectActionBusy] = useState(false);
   const [editingRequirementId, setEditingRequirementId] = useState<string | null>(null);
   const [requirementDraft, setRequirementDraft] = useState<Omit<Requirement, "id">>({ title: "", description: "", category: "Functional", priority: "Must", status: "Draft", acceptanceCriteria: "" });
-  const currentProject = useMemo(() => projects.find((project) => project.id === activeProject) ?? projects[0], [projects, activeProject]);
+  const currentProject = useMemo(() => projects.find((project) => project.id === activeProject), [projects, activeProject]);
 
-  function notify(message: string) { setToast(message); window.setTimeout(() => setToast(""), 2600); }
+  const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(""), 2600); }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,11 +139,32 @@ export default function WorkspacePage() {
       if (cancelled) return;
       if (error) notify(error.message);
       setUserEmail(user?.email ?? "");
-      const rows = (data ?? []).map((row) => ({ id: row.id, name: row.name, description: row.description ?? "", stack: row.stack ?? [], progress: row.progress ?? 0, phase: row.phase ?? "Project discovery", updated: new Date(row.updated_at).toLocaleDateString(), source: row.source })) as Project[];
-      setProjects(rows); setActiveProject((current) => current || rows[0]?.id || ""); setDataLoading(false);
+      const rows = (data ?? []).map((row) => ({ id: row.id, name: row.name, description: row.description ?? "", stack: row.stack ?? [], progress: row.progress ?? 0, phase: row.phase ?? "Project discovery", updated: new Date(row.updated_at).toLocaleDateString(), source: row.source, archived_at: row.archived_at ?? null })) as Project[];
+      setProjects(rows);
+      setActiveProject((current) => rows.some((project) => project.id === current && !project.archived_at) ? current : rows.find((project) => !project.archived_at)?.id ?? "");
+      const projectIds = rows.filter((project) => !project.archived_at).map((project) => project.id);
+      if (projectIds.length) {
+        const [taskResult, activityResult, requirementResult, analysisResult] = await Promise.all([
+          supabase.from("project_tasks").select("id, title, description, phase, status, prompt, project_id").in("project_id", projectIds),
+          supabase.from("project_activity").select("id, summary, created_at, project_id").in("project_id", projectIds).order("created_at", { ascending: false }).limit(5),
+          supabase.from("requirements").select("id").in("project_id", projectIds),
+          supabase.from("project_analyses").select("project_id, kind, approved_at").in("project_id", projectIds).order("version", { ascending: false }),
+        ]);
+        const taskRows = taskResult.data ?? [];
+        setWorkspaceStats({ totalTasks: taskRows.length, completedTasks: taskRows.filter((task) => task.status === "completed").length, prompts: taskRows.filter((task) => Boolean(task.prompt)).length, requirements: requirementResult.data?.length ?? 0 });
+        setNextTasks(taskRows.filter((task) => task.status !== "completed").slice(0, 3) as Array<{ id: string; title: string; description: string; phase: string; status: string; project_id: string }>);
+        setRecentActivity((activityResult.data ?? []) as Array<{ id: string; summary: string; created_at: string; project_id: string }>);
+        const stageMap: Record<string, boolean> = {};
+        for (const item of analysisResult.data ?? []) if (!(`${item.project_id}:${item.kind}` in stageMap)) stageMap[`${item.project_id}:${item.kind}`] = Boolean(item.approved_at);
+        setStageStatus(stageMap);
+      } else {
+        setWorkspaceStats({ totalTasks: 0, completedTasks: 0, prompts: 0, requirements: 0 });
+        setRecentActivity([]); setNextTasks([]); setStageStatus({});
+      }
+      setDataLoading(false);
     }
     void load(); return () => { cancelled = true; };
-  }, [supabase]);
+  }, [supabase, notify]);
 
   useEffect(() => {
     if (!activeProject) return;
@@ -115,7 +176,7 @@ export default function WorkspacePage() {
       setProjectFilesByProject((current) => ({ ...current, [activeProject]: (data ?? []) as ProjectFile[] }));
     }
     void loadFiles(); return () => { cancelled = true; };
-  }, [activeProject, supabase]);
+  }, [activeProject, supabase, notify]);
 
   useEffect(() => {
     if (!activeProject) return;
@@ -127,50 +188,205 @@ export default function WorkspacePage() {
       setRequirementsByProject((current) => ({ ...current, [activeProject]: (data ?? []).map((row) => ({ id: row.id, title: row.title, description: row.description, category: row.category, priority: row.priority, status: row.status, acceptanceCriteria: row.acceptance_criteria })) as Requirement[] }));
     }
     void load(); return () => { cancelled = true; };
-  }, [activeProject, supabase]);
+  }, [activeProject, supabase, notify]);
 
   async function createProject() {
-    const name = projectName.trim(); if (!name) return;
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { notify("Your session expired. Sign in again."); return; }
-    const { data, error } = await supabase.from("projects").insert({ owner_id: user.id, name, description: projectDescription.trim() || "A new idea, ready to become a well-planned build.", source: sourceType, github_url: githubUrl.trim() || null, stack: [], progress: 0, phase: "Project discovery" }).select("*").single();
-    if (error || !data) { notify(error?.message ?? "Project could not be created."); return; }
-    let uploaded = 0;
-    for (const file of selectedFiles) {
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
-      const path = `${user.id}/${data.id}/${crypto.randomUUID()}-${safeName}`;
-      const contentType = file.type || "text/plain";
-      const { error: uploadError } = await supabase.storage.from("project-assets").upload(path, file, { upsert: false, contentType });
-      if (uploadError) {
-        notify(`${file.name} could not be uploaded: ${uploadError.message}`);
-      } else {
-        const { error: recordError } = await supabase.from("project_files").insert({ project_id: data.id, owner_id: user.id, storage_path: path, file_name: file.name, mime_type: contentType, size_bytes: file.size });
-        if (recordError) {
-          await supabase.storage.from("project-assets").remove([path]);
-          notify(`${file.name} could not be attached to the project: ${recordError.message}`);
-        } else uploaded++;
+    if (creatingProject) return;
+    const name = projectName.trim();
+    if (!name) return;
+    setCreatingProject(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) { notify("Your session expired. Sign in again."); return; }
+      const { data, error } = await supabase.from("projects").insert({
+        owner_id: user.id, name,
+        description: projectDescription.trim() || "A new idea, ready to become a well-planned build.",
+        source: sourceType, github_url: githubUrl.trim() || null, stack: [], progress: 0, phase: "Project discovery",
+      }).select("*").single();
+      if (error || !data) { notify(error?.message ?? "Project could not be created."); return; }
+
+      await supabase.from("project_activity").insert({ project_id: data.id, owner_id: user.id, event_type: "project_created", summary: "Project workspace created", details: { name: data.name } });
+      const failures: Array<{ file: File; error: string }> = [];
+      let uploaded = 0;
+      for (const file of selectedFiles) {
+        const error = await uploadProjectFile(supabase, user.id, data.id, file);
+        if (error) failures.push({ file, error });
+        else uploaded++;
       }
+      const project: Project = {
+        id: data.id, name: data.name, description: data.description, stack: data.stack ?? [],
+        progress: data.progress ?? 0, phase: data.phase ?? "Project discovery", updated: "Created just now",
+        source: data.source, archived_at: data.archived_at ?? null,
+      };
+      setProjects((current) => [project, ...current]);
+      setActiveProject(data.id);
+      setProjectName(""); setProjectDescription(""); setGithubUrl(""); setSelectedFiles([]);
+      setIntakeStep(1); setSourceType("idea"); setModalOpen(false); setActiveNav("Project detail");
+      setFailedUploads(failures); setFailedUploadProjectId(failures.length ? data.id : null);
+      notify(failures.length ? `Project created. ${uploaded} file(s) uploaded; ${failures.length} need attention and can be retried.` : uploaded ? "Project created and source files uploaded." : "Project workspace created.");
+    } finally {
+      setCreatingProject(false);
     }
-    const project: Project = { id: data.id, name: data.name, description: data.description, stack: data.stack ?? [], progress: data.progress ?? 0, phase: data.phase ?? "Project discovery", updated: "Created just now", source: data.source };
-    setProjects((current) => [project, ...current]); setActiveProject(data.id); setProjectName(""); setProjectDescription(""); setGithubUrl(""); setSelectedFiles([]); setIntakeStep(1); setSourceType("idea"); setModalOpen(false); setActiveNav("Projects"); notify(uploaded ? "Project created and files uploaded." : "Project workspace created.");
+  }
+
+  async function retryFailedUploads() {
+    if (!currentProject || failedUploadProjectId !== currentProject.id || retryingUploads) return;
+    setRetryingUploads(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) { notify("Your session expired. Sign in again."); return; }
+      const remaining: Array<{ file: File; error: string }> = [];
+      let uploaded = 0;
+      for (const item of failedUploads) {
+        const error = await uploadProjectFile(supabase, user.id, currentProject.id, item.file);
+        if (error) remaining.push({ file: item.file, error });
+        else uploaded++;
+      }
+      setFailedUploads(remaining);
+      if (!remaining.length) setFailedUploadProjectId(null);
+      const { data } = await supabase.from("project_files").select("id, storage_path, file_name, mime_type, size_bytes").eq("project_id", currentProject.id).order("created_at", { ascending: false });
+      setProjectFilesByProject((current) => ({ ...current, [currentProject.id]: (data ?? []) as ProjectFile[] }));
+      notify(remaining.length ? `${uploaded} file(s) uploaded; ${remaining.length} still need attention.` : "All source files uploaded successfully.");
+    } finally {
+      setRetryingUploads(false);
+    }
+  }
+
+  function selectProject(projectId: string) {
+    setRequirementFormOpen(false);
+    setRequirementProjectId(null);
+    setEditingRequirementId(null);
+    setActiveProject(projectId);
+  }
+
+  async function addSourceFiles(files: File[]) {
+    if (!currentProject || uploadingAdditionalFiles || !files.length) return;
+    setUploadingAdditionalFiles(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) { notify("Your session expired. Sign in again."); return; }
+      const failures: Array<{ file: File; error: string }> = [];
+      let uploaded = 0;
+      for (const file of files) {
+        const error = await uploadProjectFile(supabase, user.id, currentProject.id, file);
+        if (error) failures.push({ file, error }); else uploaded++;
+      }
+      if (failures.length) {
+        setFailedUploads((current) => [...current, ...failures]);
+        setFailedUploadProjectId(currentProject.id);
+      }
+      if (uploaded) await supabase.from("project_activity").insert({ project_id: currentProject.id, owner_id: user.id, event_type: "source_files_uploaded", summary: `${uploaded} source file(s) uploaded`, details: { count: uploaded } });
+      const { data } = await supabase.from("project_files").select("id, storage_path, file_name, mime_type, size_bytes").eq("project_id", currentProject.id).order("created_at", { ascending: false });
+      setProjectFilesByProject((current) => ({ ...current, [currentProject.id]: (data ?? []) as ProjectFile[] }));
+      notify(failures.length ? `${uploaded} file(s) uploaded; ${failures.length} need attention.` : `${uploaded} source file(s) added.`);
+    } finally { setUploadingAdditionalFiles(false); }
+  }
+
+  async function removeSourceFile(file: ProjectFile) {
+    if (!currentProject || projectActionBusy) return;
+    if (!window.confirm(`Remove â${file.file_name}â from this project?`)) return;
+    setProjectActionBusy(true);
+    try {
+      const response = await fetch(`/api/projects/${currentProject.id}/files/${file.id}`, { method: "DELETE" });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Source file could not be removed.");
+      setProjectFilesByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).filter((item) => item.id !== file.id) }));
+      notify("Source file removed.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Source file could not be removed."); }
+    finally { setProjectActionBusy(false); }
+  }
+
+  function openProjectEditor() {
+    if (!currentProject) return;
+    setProjectEditDraft({ name: currentProject.name, description: currentProject.description });
+    setProjectEditOpen(true);
+  }
+
+  async function saveProjectDetails() {
+    if (!currentProject || projectActionBusy || !projectEditDraft.name.trim()) return;
+    setProjectActionBusy(true);
+    try {
+      const response = await fetch(`/api/projects/${currentProject.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: projectEditDraft.name.trim(), description: projectEditDraft.description }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Project details could not be saved.");
+      setProjects((current) => current.map((project) => project.id === currentProject.id ? { ...project, name: payload.project.name, description: payload.project.description, updated: new Date(payload.project.updated_at).toLocaleDateString() } : project));
+      setProjectEditOpen(false); notify("Project details saved.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Project details could not be saved."); }
+    finally { setProjectActionBusy(false); }
+  }
+
+  async function archiveProject() {
+    if (!currentProject || projectActionBusy || !window.confirm(`Archive â${currentProject.name}â? You can restore it later.`)) return;
+    setProjectActionBusy(true);
+    try {
+      const response = await fetch(`/api/projects/${currentProject.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: true }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Project could not be archived.");
+      const archivedId = currentProject.id;
+      setProjects((current) => current.map((project) => project.id === archivedId ? { ...project, archived_at: payload.project.archived_at } : project));
+      const next = projects.find((project) => project.id !== archivedId && !project.archived_at);
+      setActiveProject(next?.id ?? ""); setActiveNav("Projects"); notify("Project archived.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Project could not be archived."); }
+    finally { setProjectActionBusy(false); }
+  }
+
+  async function restoreProject(projectId: string) {
+    if (projectActionBusy) return;
+    setProjectActionBusy(true);
+    try {
+      const response = await fetch(`/api/projects/${projectId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: false }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Project could not be restored.");
+      setProjects((current) => current.map((project) => project.id === projectId ? { ...project, archived_at: null } : project));
+      notify("Project restored.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Project could not be restored."); }
+    finally { setProjectActionBusy(false); }
+  }
+
+  async function deleteProject() {
+    if (!currentProject || projectActionBusy || !window.confirm(`Permanently delete â${currentProject.name}â and its uploaded files? This cannot be undone.`)) return;
+    setProjectActionBusy(true);
+    try {
+      const deletedId = currentProject.id;
+      const response = await fetch(`/api/projects/${deletedId}`, { method: "DELETE" });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Project could not be deleted.");
+      const remaining = projects.filter((project) => project.id !== deletedId && !project.archived_at);
+      setProjects((current) => current.filter((project) => project.id !== deletedId));
+      setActiveProject(remaining[0]?.id ?? ""); setActiveNav("Projects");
+      setFailedUploads([]); setFailedUploadProjectId(null); notify("Project and its uploaded files deleted.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Project could not be deleted."); }
+    finally { setProjectActionBusy(false); }
   }
 
   const currentRequirements = requirementsByProject[currentProject?.id ?? ""] ?? [];
   const currentProjectFiles = projectFilesByProject[currentProject?.id ?? ""] ?? [];
   const visibleRequirements = requirementFilter === "All" ? currentRequirements : currentRequirements.filter((item) => item.category === requirementFilter);
-  function openNewRequirement() { setEditingRequirementId(null); setRequirementDraft({ title: "", description: "", category: "Functional", priority: "Must", status: "Draft", acceptanceCriteria: "" }); setRequirementFormOpen(true); }
-  function editRequirement(item: Requirement) { setEditingRequirementId(item.id); setRequirementDraft({ title: item.title, description: item.description, category: item.category, priority: item.priority, status: item.status, acceptanceCriteria: item.acceptanceCriteria }); setRequirementFormOpen(true); }
+  function openNewRequirement() { if (!currentProject) return; setRequirementProjectId(currentProject.id); setEditingRequirementId(null); setRequirementDraft({ title: "", description: "", category: "Functional", priority: "Must", status: "Draft", acceptanceCriteria: "" }); setRequirementFormOpen(true); }
+  function editRequirement(item: Requirement) { if (!currentProject) return; setRequirementProjectId(currentProject.id); setEditingRequirementId(item.id); setRequirementDraft({ title: item.title, description: item.description, category: item.category, priority: item.priority, status: item.status, acceptanceCriteria: item.acceptanceCriteria }); setRequirementFormOpen(true); }
 
   async function saveRequirement() {
-    if (!requirementDraft.title.trim() || !currentProject) return;
-    const { data: { user } } = await supabase.auth.getUser(); if (!user) { notify("Your session expired. Sign in again."); return; }
-    const payload = { project_id: currentProject.id, owner_id: user.id, title: requirementDraft.title.trim(), description: requirementDraft.description, category: requirementDraft.category, priority: requirementDraft.priority, status: requirementDraft.status, acceptance_criteria: requirementDraft.acceptanceCriteria };
-    const result = editingRequirementId ? await supabase.from("requirements").update(payload).eq("id", editingRequirementId).eq("project_id", currentProject.id) : await supabase.from("requirements").insert(payload);
-    if (result.error) { notify(result.error.message); return; }
-    const { data, error } = await supabase.from("requirements").select("*").eq("project_id", currentProject.id).order("position").order("created_at");
-    if (error) { notify("Saved, but the register could not refresh."); return; }
-    setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (data ?? []).map((row) => ({ id: row.id, title: row.title, description: row.description, category: row.category, priority: row.priority, status: row.status, acceptanceCriteria: row.acceptance_criteria })) as Requirement[] }));
-    setRequirementFormOpen(false); setEditingRequirementId(null); notify(editingRequirementId ? "Requirement updated." : "Requirement added to this project.");
+    const projectId = requirementProjectId;
+    if (savingRequirement || !requirementDraft.title.trim() || !projectId || projectId !== currentProject?.id) return;
+    setSavingRequirement(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) { notify("Your session expired. Sign in again."); return; }
+      const payload = { project_id: projectId, owner_id: user.id, title: requirementDraft.title.trim(), description: requirementDraft.description, category: requirementDraft.category, priority: requirementDraft.priority, status: requirementDraft.status, acceptance_criteria: requirementDraft.acceptanceCriteria };
+      const result = editingRequirementId
+        ? await supabase.from("requirements").update(payload).eq("id", editingRequirementId).eq("project_id", projectId).select("id").maybeSingle()
+        : await supabase.from("requirements").insert(payload).select("id").single();
+      if (result.error || !result.data) { notify(result.error?.message ?? "This requirement no longer belongs to the selected project."); return; }
+      const { data, error } = await supabase.from("requirements").select("*").eq("project_id", projectId).order("position").order("created_at");
+      if (error) { notify("Saved, but the register could not refresh."); return; }
+      setRequirementsByProject((current) => ({ ...current, [projectId]: (data ?? []).map((row) => ({ id: row.id, title: row.title, description: row.description, category: row.category, priority: row.priority, status: row.status, acceptanceCriteria: row.acceptance_criteria })) as Requirement[] }));
+      setRequirementFormOpen(false); setEditingRequirementId(null); setRequirementProjectId(null);
+      await supabase.from("project_activity").insert({ project_id: projectId, owner_id: user.id, event_type: editingRequirementId ? "requirement_updated" : "requirement_added", summary: editingRequirementId ? "Requirement updated" : "Requirement added", details: { title: requirementDraft.title.trim() } });
+      if (!editingRequirementId) setWorkspaceStats((stats) => ({ ...stats, requirements: stats.requirements + 1 }));
+      notify(editingRequirementId ? "Requirement updated." : "Requirement added to this project.");
+    } finally {
+      setSavingRequirement(false);
+    }
   }
 
   async function updateRequirement(id: string, update: Partial<Requirement>) {
@@ -179,6 +395,8 @@ export default function WorkspacePage() {
     if (update.status) db.status = update.status; if (update.priority) db.priority = update.priority; if (update.category) db.category = update.category; if (update.title) db.title = update.title; if (update.description !== undefined) db.description = update.description; if (update.acceptanceCriteria !== undefined) db.acceptance_criteria = update.acceptanceCriteria;
     const { error } = await supabase.from("requirements").update(db).eq("id", id).eq("project_id", currentProject.id);
     if (error) { notify(error.message); return; }
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) await supabase.from("project_activity").insert({ project_id: currentProject.id, owner_id: user.id, event_type: "requirement_updated", summary: "Requirement status or details updated", details: { requirement_id: id } });
     setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).map((item) => item.id === id ? { ...item, ...update } : item) }));
   }
 
@@ -186,7 +404,10 @@ export default function WorkspacePage() {
     if (!currentProject) return;
     const { error } = await supabase.from("requirements").delete().eq("id", id).eq("project_id", currentProject.id);
     if (error) { notify(error.message); return; }
-    setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).filter((item) => item.id !== id) })); notify("Requirement removed.");
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) await supabase.from("project_activity").insert({ project_id: currentProject.id, owner_id: user.id, event_type: "requirement_removed", summary: "Requirement removed", details: { requirement_id: id } });
+    setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).filter((item) => item.id !== id) }));
+    setWorkspaceStats((stats) => ({ ...stats, requirements: Math.max(0, stats.requirements - 1) })); notify("Requirement removed.");
   }
 
   const isOverview = activeNav === "Overview";
@@ -274,7 +495,7 @@ export default function WorkspacePage() {
             <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); setMobileNavOpen(false); }}>
               <Icon size={16} strokeWidth={1.8} />
               <span>{label}</span>
-              {count ? <span className="nav-count">{projects.length}</span> : null}
+              {count ? <span className="nav-count">{projects.filter((project) => !project.archived_at).length}</span> : null}
             </button>
           ))}
         </nav>
@@ -288,10 +509,9 @@ export default function WorkspacePage() {
         </nav>
 
         <div className="sidebar-spacer" />
-        <div className="usage-card">
-          <div className="usage-top"><span>Planning credits</span><strong>34 / 100</strong></div>
-          <div className="usage-track"><div className="usage-fill" /></div>
-          <div className="usage-note">Your monthly allowance</div>
+        <div className="usage-card workspace-status-card">
+          <div className="usage-top"><span>Workspace status</span><strong>Private</strong></div>
+          <div className="usage-note">Your projects and source files are isolated to your account.</div>
         </div>
         <div className="profile-row">
           <div className="profile-avatar">VI</div>
@@ -307,8 +527,8 @@ export default function WorkspacePage() {
           <button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={17} /></button>
           <div className="breadcrumb"><span>Workspace</span><ChevronRight size={13} /><strong>{activeNav}</strong></div>
           <div className="top-actions">
-            <button className="search-trigger" onClick={() => notify("Search is coming soon.")}><Search size={14} /><span>Search anything</span><span className="keycap">⌘ K</span></button>
-            <button className="icon-action" aria-label="Notifications" onClick={() => notify("You’re all caught up.")}><Bell size={15} /></button>
+            <button className="search-trigger" onClick={() => notify("Search is coming soon.")}><Search size={14} /><span>Search anything</span><span className="keycap">â K</span></button>
+            <button className="icon-action" aria-label="Notifications" onClick={() => notify("Youâre all caught up.")}><Bell size={15} /></button>
             <button className="icon-action" aria-label="Help" onClick={() => notify("Help center is coming soon.")}><CircleHelp size={15} /></button>
           </div>
         </header>
@@ -326,26 +546,26 @@ export default function WorkspacePage() {
           {isOverview ? (
             <>
               <section className="stats-grid" aria-label="Workspace summary">
-                <div className="stat-card"><div className="stat-label"><FolderKanban size={13} /> Active projects</div><div className="stat-value">{projects.length.toString().padStart(2, "0")}</div><div className="stat-foot"><span className="positive">+1 this month</span> · across your workspace</div></div>
-                <div className="stat-card"><div className="stat-label"><ListChecks size={13} /> Tasks completed</div><div className="stat-value">13<span style={{ color: "var(--subtle)", fontSize: 14 }}> / 32</span></div><div className="stat-foot">Across all development plans</div></div>
-                <div className="stat-card"><div className="stat-label"><WandSparkles size={13} /> Prompts generated</div><div className="stat-value">28</div><div className="stat-foot">Ready to use in your coding agent</div></div>
-                <div className="stat-card"><div className="stat-label"><Zap size={13} /> Planning credits</div><div className="stat-value">34<span style={{ color: "var(--subtle)", fontSize: 14 }}> / 100</span></div><div className="stat-foot">Resets in 12 days</div></div>
+                <div className="stat-card"><div className="stat-label"><FolderKanban size={13} /> Active projects</div><div className="stat-value">{projects.filter((project) => !project.archived_at).length.toString().padStart(2, "0")}</div><div className="stat-foot">Your saved project workspaces</div></div>
+                <div className="stat-card"><div className="stat-label"><ListChecks size={13} /> Tasks completed</div><div className="stat-value">{workspaceStats.completedTasks}<span style={{ color: "var(--subtle)", fontSize: 14 }}> / {workspaceStats.totalTasks}</span></div><div className="stat-foot">Completion reported by you</div></div>
+                <div className="stat-card"><div className="stat-label"><WandSparkles size={13} /> Prompts generated</div><div className="stat-value">{workspaceStats.prompts}</div><div className="stat-foot">Ready for your coding assistant</div></div>
+                <div className="stat-card"><div className="stat-label"><FileText size={13} /> Requirements</div><div className="stat-value">{workspaceStats.requirements}</div><div className="stat-foot">Saved across your projects</div></div>
               </section>
 
               <section className="dashboard-grid">
                 <div className="panel">
                   <div className="panel-head"><div><h2>Projects on the workbench</h2><p>Pick up a plan or start shaping a new idea.</p></div><button className="text-link" onClick={() => setActiveNav("Projects")}>All projects <ArrowRight size={13} /></button></div>
                   <div className="project-list">
-                    {projects.slice(0, 4).map((project, index) => (
-                      <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.id); setActiveNav("Project detail"); }}>
+                    {projects.filter((project) => !project.archived_at).slice(0, 4).map((project, index) => (
+                      <button className="project-row" key={project.id} onClick={() => { selectProject(project.id); setActiveNav("Project detail"); }}>
                         <span className="project-icon">{index === 0 ? <FileText size={17} /> : index === 1 ? <Layers3 size={17} /> : <Compass size={17} />}</span>
-                        <span className="project-info"><strong>{project.name}</strong><small>{project.phase} · {project.updated}</small></span>
+                        <span className="project-info"><strong>{project.name}</strong><small>{project.phase} Â· {project.updated}</small></span>
                         <span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span>
-                        <span className="status">{project.progress === 100 ? "Complete" : "In progress"}</span>
+                        <span className="status">{project.progress === 100 ? "Complete" : project.progress > 0 ? "In progress" : "Not started"}</span>
                         <ChevronRight size={15} color="var(--subtle)" />
                       </button>
                     ))}
-                    {projects.length === 0 ? <div className="empty-note">Your first project starts here. Create one to get moving.</div> : null}
+                    {projects.every((project) => project.archived_at) || projects.length === 0 ? <div className="empty-note">Your first project starts here. Create one to get moving.</div> : null}
                   </div>
                 </div>
 
@@ -353,45 +573,46 @@ export default function WorkspacePage() {
                   <div className="panel">
                     <div className="panel-head"><div><h2>Recent activity</h2><p>A little progress adds up.</p></div><button className="icon-action" aria-label="More activity" onClick={() => setActiveNav("Activity")}><MoreHorizontal size={15} /></button></div>
                     <div className="activity-list">
-                      <div className="activity-item"><span className="activity-marker"><Check size={13} /></span><span className="activity-copy"><strong>Foundation tasks completed</strong><small>Papertrail AI · 24 minutes ago</small></span></div>
-                      <div className="activity-item"><span className="activity-marker"><WandSparkles size={13} /></span><span className="activity-copy"><strong>4 prompts generated</strong><small>Orbit Finance · Yesterday</small></span></div>
-                      <div className="activity-item"><span className="activity-marker"><ShieldCheck size={13} /></span><span className="activity-copy"><strong>Architecture approved</strong><small>Studio Queue · 3 days ago</small></span></div>
+                      {recentActivity.map((item) => <div className="activity-item" key={item.id}><span className="activity-marker"><Activity size={13} /></span><span className="activity-copy"><strong>{item.summary}</strong><small>{projects.find((project) => project.id === item.project_id)?.name ?? "Project"} Â· {new Date(item.created_at).toLocaleString()}</small></span></div>)}
+                      {!recentActivity.length ? <div className="empty-note">Project decisions and progress will appear here.</div> : null}
                     </div>
                   </div>
                   <div className="next-card">
                     <div className="next-label">Your next move</div>
                     <h3>Keep the momentum. One task at a time.</h3>
                     <p>Pick up where you left off. Your next task is ready when its prerequisites are met.</p>
-                    <button className="secondary-btn" onClick={() => { setActiveNav("Projects"); notify(`Continue ${currentProject?.name ?? "your project"} when you're ready.`); }}>Continue building <ArrowRight size={13} /></button>
+                    <button className="secondary-btn" onClick={() => setActiveNav(nextTasks.length ? "Tasks & Progress" : "Requirements")}>{nextTasks.length ? "Open next task" : "Start project discovery"} <ArrowRight size={13} /></button>
                   </div>
                 </div>
               </section>
 
-              <h2 className="section-title">From plan to implementation</h2>
+              <h2 className="section-title">Your next build steps</h2>
               <section className="prompt-grid">
-                <div className="prompt-card"><div className="prompt-card-top"><span className="prompt-index">TASK / 003</span><span className="status">Ready to build</span></div><h3>Implement document upload validation</h3><p>Validate file type and size on the server, return clear errors, and keep uploaded documents private by default.</p><div className="tag-row"><span className="tag">API route</span><span className="tag">Validation</span><span className="tag">Security</span></div></div>
-                <div className="prompt-card"><div className="prompt-card-top"><span className="prompt-index">TASK / 004</span><span className="status">Blocked by 003</span></div><h3>Extract text from uploaded PDFs</h3><p>Build the extraction service with bounded processing, useful failure states, and tests for malformed documents.</p><div className="tag-row"><span className="tag">Processing</span><span className="tag">PDF</span><span className="tag">Tests</span></div></div>
+                {nextTasks.slice(0, 2).map((task) => <article className="prompt-card" key={task.id}><div className="prompt-card-top"><span className="prompt-index">{task.phase}</span><span className="status">{task.status.replaceAll("_", " ")}</span></div><h3>{task.title}</h3><p>{task.description}</p><button className="text-link" onClick={() => { selectProject(task.project_id); setActiveNav("Tasks & Progress"); }}>Open task <ArrowRight size={13} /></button></article>)}
+                {!nextTasks.length ? <article className="prompt-card"><div className="prompt-card-top"><span className="prompt-index">START HERE</span><Sparkles size={15} /></div><h3>Build your first project plan</h3><p>Create a project, generate its discovery brief, approve the architecture and produce your first implementation roadmap.</p><button className="text-link" onClick={() => setActiveNav("Projects")}>Open projects <ArrowRight size={13} /></button></article> : null}
               </section>
-
               <section className="roadmap-panel">
-                <div className="roadmap-heading"><div><div className="eyebrow"><GitBranch size={12} /> BUILD SEQUENCE</div><h2>One decision at a time.</h2><p>PromptForge organizes the work. You stay in control of implementation.</p></div><button className="text-link" onClick={() => notify("The full roadmap workspace is part of the next build phase.")}>Open roadmap <ArrowRight size={13} /></button></div>
+                <div className="roadmap-heading"><div><div className="eyebrow"><GitBranch size={12} /> PLANNING WORKFLOW</div><h2>From idea to build sequence.</h2><p>Each stage unlocks the next after you review and approve the work.</p></div></div>
                 <div className="roadmap-list">
-                  {roadmap.map((phase) => <div className={`roadmap-row ${phase.state}`} key={phase.number}><div className="roadmap-state">{phase.state === "complete" ? <Check size={13} /> : phase.state === "active" ? <span /> : <span className="lock-dot" />}</div><div className="roadmap-copy"><div className="roadmap-title">{phase.number} <strong>{phase.title}</strong></div><p>{phase.detail}</p></div><span className="roadmap-tasks">{phase.tasks} tasks</span><span className="roadmap-state-label">{phase.state === "complete" ? "Complete" : phase.state === "active" ? "In progress" : "Up next"}</span></div>)}
+                  {[{ key: "discovery", title: "Product discovery", detail: "Requirements, questions and assumptions", section: "Requirements" }, { key: "architecture", title: "Architecture review", detail: "System boundaries, stack and trade-offs", section: "Architecture" }, { key: "roadmap", title: "Implementation roadmap", detail: "Phases, dependencies and coding prompts", section: "Planning" }].map((stage, index) => <button type="button" className="roadmap-row" key={stage.key} onClick={() => setActiveNav(stage.section)}><div className="roadmap-state">{stageStatus[`${currentProject?.id}:${stage.key}`] ? <Check size={13} /> : <span />}</div><div className="roadmap-copy"><div className="roadmap-title">0{index + 1} <strong>{stage.title}</strong></div><p>{stage.detail}</p></div><span className="roadmap-state-label">{stageStatus[`${currentProject?.id}:${stage.key}`] ? "Approved" : "Review"}</span><ChevronRight size={14} /></button>)}
                 </div>
               </section>
             </>
           ) : activeNav === "Projects" ? (
             <section className="panel">
-              <div className="panel-head"><div><h2>All projects</h2><p>Select a project to continue its development plan.</p></div><span className="status">{projects.length} projects</span></div>
+              <div className="panel-head"><div><h2>All projects</h2><p>Select a project to continue its development plan.</p></div><span className="status">{projects.filter((project) => !project.archived_at).length} active projects</span></div>
               <div className="project-list">
-                {projects.map((project) => <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.id); setActiveNav("Project detail"); }}><span className="project-icon"><FolderKanban size={17} /></span><span className="project-info"><strong>{project.name}</strong><small>{project.description}</small></span><span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span><ChevronRight size={15} /></button>)}
+                {projects.filter((project) => !project.archived_at).map((project) => <button className="project-row" key={project.id} onClick={() => { selectProject(project.id); setActiveNav("Project detail"); }}><span className="project-icon"><FolderKanban size={17} /></span><span className="project-info"><strong>{project.name}</strong><small>{project.description}</small></span><span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span><ChevronRight size={15} /></button>)}
+                {!projects.some((project) => !project.archived_at) ? <div className="empty-note">No active projects. Create one or restore an archived workspace.</div> : null}
               </div>
+              {projects.some((project) => project.archived_at) ? <div className="archived-projects"><div className="detail-kicker">ARCHIVED PROJECTS</div>{projects.filter((project) => project.archived_at).map((project) => <div className="archived-project-row" key={project.id}><div><strong>{project.name}</strong><small>{project.description}</small></div><button type="button" disabled={projectActionBusy} onClick={() => restoreProject(project.id)}>Restore</button></div>)}</div> : null}
             </section>
           ) : activeNav === "Requirements" ? (
             <section className="requirements-workspace">
+              <WorkflowPanel project={currentProject ?? null} section="Requirements" onNotify={notify} onNavigate={setActiveNav} />
               <div className="requirements-overview">
                 <div>
-                  <span className="detail-kicker">PROJECT / {String(currentProject?.id ?? 0).padStart(3, "0")} · REQUIREMENTS REGISTER</span>
+                  <span className="detail-kicker">PROJECT / {String(currentProject?.id ?? 0).padStart(3, "0")} Â· REQUIREMENTS REGISTER</span>
                   <h2>{currentProject?.name ?? "Select a project"}</h2>
                   <p>Keep product intent specific, testable and separate from assumptions.</p>
                 </div>
@@ -411,7 +632,7 @@ export default function WorkspacePage() {
                 <form className="requirement-editor" onSubmit={(event) => { event.preventDefault(); saveRequirement(); }}>
                   <div className="requirement-editor-heading">
                     <div><span className="detail-kicker">{editingRequirementId === null ? "NEW RECORD" : "EDIT RECORD"}</span><h3>{editingRequirementId === null ? "Add a requirement" : "Update requirement"}</h3></div>
-                    <button type="button" className="editor-close" onClick={() => setRequirementFormOpen(false)} aria-label="Close editor">×</button>
+                    <button type="button" className="editor-close" onClick={() => { setRequirementFormOpen(false); setRequirementProjectId(null); }} aria-label="Close editor">Ã</button>
                   </div>
                   <div className="requirement-form-grid">
                     <label className="requirement-field requirement-field-wide">Title<input autoFocus required maxLength={140} value={requirementDraft.title} onChange={(event) => setRequirementDraft((draft) => ({ ...draft, title: event.target.value }))} placeholder="A user can reset their password" /></label>
@@ -421,7 +642,7 @@ export default function WorkspacePage() {
                     <label className="requirement-field requirement-field-wide">Description<textarea required rows={3} maxLength={1200} value={requirementDraft.description} onChange={(event) => setRequirementDraft((draft) => ({ ...draft, description: event.target.value }))} placeholder="Describe the expected outcome and who needs it." /></label>
                     <label className="requirement-field requirement-field-wide">Acceptance criteria<textarea rows={3} maxLength={1600} value={requirementDraft.acceptanceCriteria} onChange={(event) => setRequirementDraft((draft) => ({ ...draft, acceptanceCriteria: event.target.value }))} placeholder="How will someone verify that this requirement is satisfied?" /></label>
                   </div>
-                  <div className="requirement-editor-actions"><button type="button" className="secondary-btn" onClick={() => setRequirementFormOpen(false)}>Cancel</button><button type="submit" className="primary-btn">{editingRequirementId === null ? "Save requirement" : "Save changes"}</button></div>
+                  <div className="requirement-editor-actions"><button type="button" className="secondary-btn" onClick={() => { setRequirementFormOpen(false); setRequirementProjectId(null); }}>Cancel</button><button type="submit" className="primary-btn" disabled={savingRequirement}>{savingRequirement ? "Savingâ¦" : editingRequirementId === null ? "Save requirement" : "Save changes"}</button></div>
                 </form>
               ) : null}
 
@@ -449,13 +670,13 @@ export default function WorkspacePage() {
                   </div>
                 )}
               </div>
-              <div className="requirements-footnote"><ShieldCheck size={15} /><span>Changes currently live in this browser session only. Persistent project storage is not connected yet.</span></div>
+              <div className="requirements-footnote"><ShieldCheck size={15} /><span>Requirements are stored in your private project database and remain available across sessions.</span></div>
             </section>
           ) : activeNav === "Project detail" ? (
             <section className="project-detail">
               <div className="project-detail-top">
                 <button className="text-link" onClick={() => setActiveNav("Projects")}><ArrowRight size={13} className="back-arrow" /> All projects</button>
-                <span className="detail-preview-label">PROJECT WORKSPACE · PREVIEW</span>
+                <div className="project-detail-actions"><button type="button" className="secondary-btn" onClick={openProjectEditor}>Edit details</button><button type="button" className="secondary-btn" disabled={projectActionBusy} onClick={archiveProject}>Archive</button><button type="button" className="danger-text-btn" disabled={projectActionBusy} onClick={deleteProject}>Delete</button></div>
               </div>
               <div className="project-detail-hero">
                 <div className="project-detail-identity">
@@ -463,7 +684,7 @@ export default function WorkspacePage() {
                   <div>
                     <div className="eyebrow">PROJECT / {String(currentProject?.id ?? 0).padStart(3, "0")}</div>
                     <h2>{currentProject?.name ?? "Your project"}</h2>
-                    <p>{currentProject?.phase ?? "Project discovery"} <span>·</span> {currentProject?.updated ?? "No recent activity"}</p>
+                    <p>{currentProject?.phase ?? "Project discovery"} <span>Â·</span> {currentProject?.updated ?? "No recent activity"}</p>
                   </div>
                 </div>
                 <span className="status">{currentProject?.progress === 100 ? "Complete" : currentProject?.progress ? "In progress" : "Not started"}</span>
@@ -481,7 +702,7 @@ export default function WorkspacePage() {
                     <div className="detail-card-heading"><div><span className="detail-kicker">02 / BUILD STATUS</span><h3>Where things stand</h3></div><Activity size={17} /></div>
                     <div className="detail-progress-row"><strong>{currentProject?.progress ?? 0}%</strong><span>Recorded progress</span></div>
                     <div className="detail-progress-track"><span style={{width: `${currentProject?.progress ?? 0}%`}} /></div>
-                    <p className="detail-muted">Progress shown here is illustrative workspace data. It will become evidence-backed when project tasks are connected.</p>
+                    <p className="detail-muted">Progress is calculated from task states. Completion is based on your reported implementation and verification evidence.</p>
                   </article>
 
                   <article className="detail-paper-card">
@@ -504,8 +725,15 @@ export default function WorkspacePage() {
                   <article className="detail-aside-card">
                     <span className="detail-kicker">SOURCE MATERIAL</span>
                     <h3>Project files</h3>
-                    {currentProjectFiles.length ? <div className="project-file-list">{currentProjectFiles.map((file) => <button type="button" key={file.id} onClick={async () => { const { data, error } = await supabase.storage.from("project-assets").createSignedUrl(file.storage_path, 60); if (error || !data) notify(error?.message ?? "File could not be opened."); else window.open(data.signedUrl, "_blank", "noopener,noreferrer"); }}><FileText size={14} /><span>{file.file_name}</span><small>{(file.size_bytes / 1024).toFixed(0)} KB</small></button>)}</div> : <p className="detail-muted">No source files attached. Add a README, specification, or project document when creating a project.</p>}
+                    <div className="source-file-actions"><label className="secondary-btn source-add-btn"><Plus size={12} /> {uploadingAdditionalFiles ? "Uploadingâ¦" : "Add source files"}<input type="file" multiple disabled={uploadingAdditionalFiles} accept=".md,.txt,.pdf,.docx,.json,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.png,.jpg,.jpeg,.webp" onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void addSourceFiles(files); }} /></label></div>
+                    {currentProjectFiles.length ? <div className="project-file-list">{currentProjectFiles.map((file) => <div className="project-file-row" key={file.id}><button type="button" className="project-file-open" onClick={async () => { const { data, error } = await supabase.storage.from("project-assets").createSignedUrl(file.storage_path, 60); if (error || !data) notify(error?.message ?? "File could not be opened."); else window.open(data.signedUrl, "_blank", "noopener,noreferrer"); }}><FileText size={14} /><span>{file.file_name}</span><small>{(file.size_bytes / 1024).toFixed(0)} KB</small></button><button type="button" className="project-file-remove" aria-label={`Remove ${file.file_name}`} disabled={projectActionBusy} onClick={() => removeSourceFile(file)}><Trash2 size={12} /></button></div>)}</div> : <p className="detail-muted">No source files attached yet. Add a README, specification, or project document.</p>}
                   </article>
+                  {failedUploadProjectId === currentProject?.id && failedUploads.length ? <article className="detail-aside-card upload-retry-card">
+                    <span className="detail-kicker">UPLOAD ATTENTION</span>
+                    <h3>{failedUploads.length} file(s) need a retry</h3>
+                    <div className="upload-failure-list">{failedUploads.map((item) => <div key={`${item.file.name}-${item.file.size}`}><strong>{item.file.name}</strong><small>{item.error}</small></div>)}</div>
+                    <button type="button" className="primary-btn" disabled={retryingUploads} onClick={retryFailedUploads}>{retryingUploads ? "Retrying uploadsâ¦" : "Retry failed uploads"}</button>
+                  </article> : null}
                   <article className="detail-aside-card detail-boundary-card">
                     <ShieldCheck size={18} />
                     <h3>You stay in control.</h3>
@@ -514,10 +742,8 @@ export default function WorkspacePage() {
                 </aside>
               </div>
             </section>
-          ) : activeNav === "Prompt Studio" ? (
-            <section className="prompt-grid">
-              {["Project foundation", "Database schema", "Secure API endpoint", "Accessible interface"].map((title, index) => <article className="prompt-card" key={title}><div className="prompt-card-top"><span className="prompt-index">TEMPLATE / 0{index + 1}</span><FileCode2 size={15} color="var(--violet)" /></div><h3>{title}</h3><p>A reusable starting point for focused implementation tasks, with constraints and verification steps.</p><div className="tag-row"><span className="tag">Template preview</span></div></article>)}
-            </section>
+          ) : ["Architecture", "Planning", "Prompt Studio", "Tasks & Progress", "Activity", "Settings"].includes(activeNav) ? (
+            <WorkflowPanel project={currentProject ?? null} section={activeNav} onNotify={notify} onNavigate={setActiveNav} />
           ) : (
             <section className="section-workbench">
               <div className="section-workbench-heading">
@@ -541,10 +767,18 @@ export default function WorkspacePage() {
         </main>
       </div>
 
+      <Dialog open={projectEditOpen} onOpenChange={setProjectEditOpen}>
+        <DialogContent className="modal project-edit-modal">
+          <DialogHeader><span className="eyebrow" style={{ margin: 0 }}>PROJECT SETTINGS</span><DialogTitle>Edit project details</DialogTitle><DialogDescription>Update the name and brief used throughout this workspace.</DialogDescription></DialogHeader>
+          <div className="intake-fields"><div><label htmlFor="edit-project-name">Project name</label><input id="edit-project-name" maxLength={100} value={projectEditDraft.name} onChange={(event) => setProjectEditDraft((current) => ({ ...current, name: event.target.value }))} /></div><div><label htmlFor="edit-project-description">Project brief</label><textarea id="edit-project-description" rows={5} maxLength={12000} value={projectEditDraft.description} onChange={(event) => setProjectEditDraft((current) => ({ ...current, description: event.target.value }))} /></div></div>
+          <div className="modal-actions"><Button variant="secondary" onClick={() => setProjectEditOpen(false)}>Cancel</Button><Button variant="primary" disabled={projectActionBusy || !projectEditDraft.name.trim()} onClick={saveProjectDetails}>{projectActionBusy ? "Savingâ¦" : "Save details"}</Button></div>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={modalOpen} onOpenChange={(open) => { setModalOpen(open); if (!open) setIntakeStep(1); }}>
         <DialogContent className="modal intake-modal">
           <DialogHeader>
-            <span className="eyebrow" style={{ margin: 0 }}><Sparkles size={12} /> NEW PROJECT · STEP {intakeStep} OF 3</span>
+            <span className="eyebrow" style={{ margin: 0 }}><Sparkles size={12} /> NEW PROJECT Â· STEP {intakeStep} OF 3</span>
             <div className="intake-progress" aria-label={`Step ${intakeStep} of 3`}><span style={{ width: `${intakeStep / 3 * 100}%` }} /></div>
             <DialogTitle id="new-project-title">{intakeStep === 1 ? "Start with what you have." : intakeStep === 2 ? "Add your project context." : "Review your project intake."}</DialogTitle>
             <DialogDescription>{intakeStep === 1 ? "Choose the best starting point. You can add more context in the next step." : intakeStep === 2 ? "Give PromptForge enough context to understand what you want to build." : "Check the details before creating your project workspace."}</DialogDescription>
@@ -564,9 +798,9 @@ export default function WorkspacePage() {
           {intakeStep === 2 ? (
             <div className="intake-fields">
               <div><label htmlFor="project-name">Project name</label><input id="project-name" autoFocus maxLength={80} placeholder="e.g. A marketplace for local makers" value={projectName} onChange={(event) => setProjectName(event.target.value)} /></div>
-              {sourceType === "github" ? <div><label htmlFor="github-url">GitHub repository URL</label><input id="github-url" type="url" placeholder="https://github.com/owner/repository" value={githubUrl} onChange={(event) => setGithubUrl(event.target.value)} /><small className="field-hint">Repository access and analysis are not connected in this preview.</small></div> : null}
-              {sourceType === "files" ? <div><label htmlFor="project-files">Select project documents</label><input id="project-files" type="file" multiple accept=".md,.txt,.pdf,.docx,.json,.yaml,.yml,.ts,.tsx,.js,.jsx,.py" onChange={(event) => setSelectedFiles(Array.from(event.target.files ?? []))} /><small className="field-hint">Files are uploaded to private project storage (25 MB per file). Content extraction comes next.</small>{selectedFiles.length ? <div className="selected-files">{selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024).toFixed(0)} KB</span>)}</div> : null}</div> : null}
-              <div><label htmlFor="project-description">{sourceType === "readme" ? "Paste your README or specification" : "What are you building?"} <span className="optional-label">(optional)</span></label><textarea id="project-description" rows={5} maxLength={12000} placeholder={sourceType === "readme" ? "Paste your README, product requirements, or technical specification…" : "Describe the problem, intended users, and what the product should do…"} value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /><small className="field-hint">{projectDescription.length.toLocaleString()} / 12,000 characters</small></div>
+              {sourceType === "github" ? <div><label htmlFor="github-url">GitHub repository URL</label><input id="github-url" type="url" placeholder="https://github.com/owner/repository" value={githubUrl} onChange={(event) => setGithubUrl(event.target.value)} /><small className="field-hint">Public repository README files are imported for analysis. Private repository access is not enabled in this MVP.</small></div> : null}
+              {sourceType === "files" ? <div><label htmlFor="project-files">Select project documents</label><input id="project-files" type="file" multiple accept=".md,.txt,.pdf,.docx,.json,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.png,.jpg,.jpeg,.webp" onChange={(event) => setSelectedFiles(Array.from(event.target.files ?? []))} /><small className="field-hint">Files are stored privately and extracted for analysis. Maximum 25 MB per file.</small>{selectedFiles.length ? <div className="selected-files">{selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} Â· {(file.size / 1024).toFixed(0)} KB</span>)}</div> : null}</div> : null}
+              <div><label htmlFor="project-description">{sourceType === "readme" ? "Paste your README or specification" : "What are you building?"} <span className="optional-label">(optional)</span></label><textarea id="project-description" rows={5} maxLength={12000} placeholder={sourceType === "readme" ? "Paste your README, product requirements, or technical specificationâ¦" : "Describe the problem, intended users, and what the product should doâ¦"} value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /><small className="field-hint">{projectDescription.length.toLocaleString()} / 12,000 characters</small></div>
             </div>
           ) : null}
 
@@ -577,13 +811,13 @@ export default function WorkspacePage() {
               {githubUrl ? <div className="review-row"><span>Repository</span><strong className="review-value">{githubUrl}</strong></div> : null}
               {selectedFiles.length ? <div className="review-row"><span>Selected files</span><strong>{selectedFiles.length} file(s) selected</strong></div> : null}
               <div className="review-description"><span>Project context</span><p>{projectDescription.trim() || "No additional context supplied."}</p></div>
-              <div className="preview-notice"><ShieldCheck size={16} /><span>This creates a local preview workspace only. No AI analysis, file upload, or GitHub access will run yet.</span></div>
+              <div className="preview-notice"><ShieldCheck size={16} /><span>This creates a private, persistent workspace. Uploaded source files stay private and are analyzed only when you request it.</span></div>
             </div>
           ) : null}
 
           <div className="modal-actions intake-actions">
             {intakeStep > 1 ? <Button variant="secondary" onClick={() => setIntakeStep((step) => step - 1)}>Back</Button> : <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>}
-            {intakeStep < 3 ? <Button variant="primary" disabled={intakeStep === 2 && (!projectName.trim() || (sourceType === "github" && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(githubUrl.trim())))} onClick={() => setIntakeStep((step) => step + 1)}>Continue <ArrowRight size={13} /></Button> : <Button variant="primary" onClick={createProject}>Create workspace <Check size={14} /></Button>}
+            {intakeStep < 3 ? <Button variant="primary" disabled={intakeStep === 2 && (!projectName.trim() || (sourceType === "github" && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(githubUrl.trim())))} onClick={() => setIntakeStep((step) => step + 1)}>Continue <ArrowRight size={13} /></Button> : <Button variant="primary" disabled={creatingProject} onClick={createProject}>{creatingProject ? "Creating workspaceâ¦" : "Create workspace"} <Check size={14} /></Button>}
           </div>
         </DialogContent>
       </Dialog>
