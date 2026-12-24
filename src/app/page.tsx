@@ -19,6 +19,7 @@ type Project = {
   progress: number;
   phase: string;
   updated: string;
+  source?: string;
 };
 
 const initialProjects: Project[] = [
@@ -47,6 +48,10 @@ export default function HomePage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
+  const [intakeStep, setIntakeStep] = useState(1);
+  const [sourceType, setSourceType] = useState("idea");
+  const [githubUrl, setGithubUrl] = useState("");
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [activeProject, setActiveProject] = useState("Papertrail AI");
@@ -64,16 +69,21 @@ export default function HomePage() {
     const nextProject: Project = {
       id: Date.now(),
       name,
-      description: projectDescription.trim() || "A new idea, ready to become a well-planned build.",
+      description: [projectDescription.trim() || "A new idea, ready to become a well-planned build.", githubUrl.trim() ? `GitHub: ${githubUrl.trim()}` : "", selectedFiles.length ? `Selected files: ${selectedFiles.map((file) => file.name).join(", ")}` : ""].filter(Boolean).join("\n\n"),
       stack: ["Not decided"],
       progress: 0,
       phase: "Project discovery",
-      updated: "Created just now"
+      updated: "Created just now",
+      source: sourceType
     };
     setProjects((current) => [nextProject, ...current]);
     setActiveProject(name);
     setProjectName("");
     setProjectDescription("");
+    setGithubUrl("");
+    setSelectedFiles([]);
+    setIntakeStep(1);
+    setSourceType("idea");
     setModalOpen(false);
     setActiveNav("My projects");
     notify("Project workspace created.");
@@ -224,19 +234,50 @@ export default function HomePage() {
         </main>
       </div>
 
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="modal">
+      <Dialog open={modalOpen} onOpenChange={(open) => { setModalOpen(open); if (!open) setIntakeStep(1); }}>
+        <DialogContent className="modal intake-modal">
           <DialogHeader>
-            <span className="eyebrow" style={{ margin: 0 }}><Sparkles size={12} /> START WITH THE IDEA</span>
-            <DialogTitle id="new-project-title">Give your next idea a direction.</DialogTitle>
-            <DialogDescription>Start with a name and a short description. We’ll turn it into a structured project plan in the next step.</DialogDescription>
+            <span className="eyebrow" style={{ margin: 0 }}><Sparkles size={12} /> NEW PROJECT · STEP {intakeStep} OF 3</span>
+            <div className="intake-progress" aria-label={`Step ${intakeStep} of 3`}><span style={{ width: `${intakeStep / 3 * 100}%` }} /></div>
+            <DialogTitle id="new-project-title">{intakeStep === 1 ? "Start with what you have." : intakeStep === 2 ? "Add your project context." : "Review your project intake."}</DialogTitle>
+            <DialogDescription>{intakeStep === 1 ? "Choose the best starting point. You can add more context in the next step." : intakeStep === 2 ? "Give PromptForge enough context to understand what you want to build." : "Check the details before creating your project workspace."}</DialogDescription>
           </DialogHeader>
-          <label htmlFor="project-name">Project name</label>
-          <input id="project-name" autoFocus placeholder="e.g. A marketplace for local makers" value={projectName} onChange={(event) => setProjectName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") createProject(); }} />
-          <div style={{ height: 13 }} />
-          <label htmlFor="project-description">What are you building? <span style={{ color: "var(--subtle)", fontWeight: 400 }}>(optional)</span></label>
-          <input id="project-description" placeholder="A sentence or two about the product…" value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} />
-          <div className="modal-actions"><Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button><Button variant="primary" disabled={!projectName.trim()} onClick={createProject}>Create project <ArrowRight size={13} /></Button></div>
+
+          {intakeStep === 1 ? (
+            <div className="source-options" role="radiogroup" aria-label="Project starting point">
+              {[
+                { id: "idea", icon: <Sparkles size={18} />, title: "A new idea", detail: "Start from a product idea or rough brief." },
+                { id: "readme", icon: <FileText size={18} />, title: "README or specification", detail: "Paste existing documentation or requirements." },
+                { id: "github", icon: <GitBranch size={18} />, title: "An existing GitHub project", detail: "Use a repository URL as project context." },
+                { id: "files", icon: <FileCode2 size={18} />, title: "Project files", detail: "Select documents to include in your intake." }
+              ].map((option) => <button type="button" key={option.id} role="radio" aria-checked={sourceType === option.id} className={`source-option ${sourceType === option.id ? "selected" : ""}`} onClick={() => setSourceType(option.id)}><span className="source-icon">{option.icon}</span><span><strong>{option.title}</strong><small>{option.detail}</small></span><span className="source-radio" /></button>)}
+            </div>
+          ) : null}
+
+          {intakeStep === 2 ? (
+            <div className="intake-fields">
+              <div><label htmlFor="project-name">Project name</label><input id="project-name" autoFocus maxLength={80} placeholder="e.g. A marketplace for local makers" value={projectName} onChange={(event) => setProjectName(event.target.value)} /></div>
+              {sourceType === "github" ? <div><label htmlFor="github-url">GitHub repository URL</label><input id="github-url" type="url" placeholder="https://github.com/owner/repository" value={githubUrl} onChange={(event) => setGithubUrl(event.target.value)} /><small className="field-hint">Repository access and analysis are not connected in this preview.</small></div> : null}
+              {sourceType === "files" ? <div><label htmlFor="project-files">Select project documents</label><input id="project-files" type="file" multiple accept=".md,.txt,.pdf,.docx,.json,.yaml,.yml,.ts,.tsx,.js,.jsx,.py" onChange={(event) => setSelectedFiles(Array.from(event.target.files ?? []))} /><small className="field-hint">Files are selected in your browser only. They are not uploaded or processed yet.</small>{selectedFiles.length ? <div className="selected-files">{selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024).toFixed(0)} KB</span>)}</div> : null}</div> : null}
+              <div><label htmlFor="project-description">{sourceType === "readme" ? "Paste your README or specification" : "What are you building?"} <span className="optional-label">(optional)</span></label><textarea id="project-description" rows={5} maxLength={12000} placeholder={sourceType === "readme" ? "Paste your README, product requirements, or technical specification…" : "Describe the problem, intended users, and what the product should do…"} value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /><small className="field-hint">{projectDescription.length.toLocaleString()} / 12,000 characters</small></div>
+            </div>
+          ) : null}
+
+          {intakeStep === 3 ? (
+            <div className="intake-review">
+              <div className="review-row"><span>Starting point</span><strong>{({ idea: "New idea", readme: "README / specification", github: "GitHub repository", files: "Project files" } as Record<string, string>)[sourceType]}</strong></div>
+              <div className="review-row"><span>Project name</span><strong>{projectName.trim()}</strong></div>
+              {githubUrl ? <div className="review-row"><span>Repository</span><strong className="review-value">{githubUrl}</strong></div> : null}
+              {selectedFiles.length ? <div className="review-row"><span>Selected files</span><strong>{selectedFiles.length} file(s) selected</strong></div> : null}
+              <div className="review-description"><span>Project context</span><p>{projectDescription.trim() || "No additional context supplied."}</p></div>
+              <div className="preview-notice"><ShieldCheck size={16} /><span>This creates a local preview workspace only. No AI analysis, file upload, or GitHub access will run yet.</span></div>
+            </div>
+          ) : null}
+
+          <div className="modal-actions intake-actions">
+            {intakeStep > 1 ? <Button variant="secondary" onClick={() => setIntakeStep((step) => step - 1)}>Back</Button> : <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>}
+            {intakeStep < 3 ? <Button variant="primary" disabled={intakeStep === 2 && (!projectName.trim() || (sourceType === "github" && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(githubUrl.trim())))} onClick={() => setIntakeStep((step) => step + 1)}>Continue <ArrowRight size={13} /></Button> : <Button variant="primary" onClick={createProject}>Create workspace <Check size={14} /></Button>}
+          </div>
         </DialogContent>
       </Dialog>
 
