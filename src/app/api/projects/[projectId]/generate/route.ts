@@ -25,11 +25,15 @@ export async function POST(request: Request, { params }: RouteContext) {
   if (projectError || !project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
   if (project.archived_at) return NextResponse.json({ error: "Restore this project before generating a plan." }, { status: 409 });
 
-  const [{ data: previousDiscovery }, { data: previousArchitecture }, { data: existingTasks }] = await Promise.all([
+  const [discoveryResult, architectureResult, tasksResult] = await Promise.all([
     supabase.from("project_analyses").select("content, answers, approved_at, version").eq("project_id", projectId).eq("owner_id", user.id).eq("kind", "discovery").order("version", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("project_analyses").select("content, approved_at, version, source_version").eq("project_id", projectId).eq("owner_id", user.id).eq("kind", "architecture").order("version", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("project_tasks").select("id").eq("project_id", projectId).eq("owner_id", user.id).limit(1),
   ]);
+  if (discoveryResult.error || architectureResult.error || tasksResult.error) return NextResponse.json({ error: "Project planning state could not be loaded. Please retry." }, { status: 500 });
+  const previousDiscovery = discoveryResult.data;
+  const previousArchitecture = architectureResult.data;
+  const existingTasks = tasksResult.data;
   if (stage === "architecture" && !previousDiscovery?.approved_at) return NextResponse.json({ error: "Review and approve the discovery brief before generating architecture." }, { status: 409 });
   if (stage === "roadmap" && (!previousDiscovery?.approved_at || !previousArchitecture?.approved_at || previousArchitecture.source_version !== previousDiscovery.version)) return NextResponse.json({ error: "Approve the latest discovery and an architecture generated from that discovery before generating the roadmap." }, { status: 409 });
   if (existingTasks?.length && stage !== "roadmap") return NextResponse.json({ error: "Discovery and architecture are locked after roadmap generation so existing task history stays consistent." }, { status: 409 });
@@ -46,9 +50,10 @@ export async function POST(request: Request, { params }: RouteContext) {
     const githubContext = project.github_url ? await fetchPublicReadme(project.github_url) : "";
     const sourceContext = redactSensitiveText([sources.text, githubContext].filter(Boolean).join("\n\n")).slice(0, 65_000);
     const safeProjectDescription = redactSensitiveText(project.description ?? "");
-    const { data: requirements } = await supabase.from("requirements")
+    const { data: requirements, error: requirementsError } = await supabase.from("requirements")
       .select("title, description, category, priority, acceptance_criteria")
       .eq("project_id", projectId).eq("owner_id", user.id).order("position");
+    if (requirementsError) return NextResponse.json({ error: "Project requirements could not be loaded. Please retry." }, { status: 500 });
 
     const generated = await generateProjectStage({
       stage, projectName: project.name, projectDescription: safeProjectDescription, sourceContext,
@@ -123,6 +128,7 @@ async function fetchPublicReadme(repositoryUrl: string): Promise<string> {
 async function persistRoadmap(supabase: Awaited<ReturnType<typeof createClient>>, input: { projectId: string; ownerId: string; roadmap: RoadmapOutput }): Promise<{ ok: true; taskIds: string[] } | { ok: false; error: string }> {
   const { phases, tasks } = input.roadmap;
   const phaseKeys = new Set(phases.map((phase) => phase.key));
+  if (phaseKeys.size !== phases.length) return { ok: false, error: "The generated roadmap contains duplicate phase keys. Retry generation." };
   const taskKeys = new Set<string>();
   for (const task of tasks) {
     if (taskKeys.has(task.key) || !phaseKeys.has(task.phaseKey)) return { ok: false, error: "The generated roadmap contains duplicate task keys or an invalid phase reference. Retry generation." };
@@ -148,7 +154,7 @@ async function persistRoadmap(supabase: Awaited<ReturnType<typeof createClient>>
   if (dependencyRows.length) {
     const { error: dependencyError } = await supabase.from("project_task_dependencies").insert(dependencyRows);
     if (dependencyError) {
-      // The bulk insert is atomic; no partial rows remain when it fails.
+      await supabase.from("project_tasks").delete().in("id", inserted.map((row) => row.id));
       return { ok: false, error: "The task dependencies could not be saved. Please retry generation." };
     }
   }
