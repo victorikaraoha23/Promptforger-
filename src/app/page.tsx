@@ -197,6 +197,13 @@ export default function HomePage() {
                 <div className="prompt-card"><div className="prompt-card-top"><span className="prompt-index">TASK / 003</span><span className="status">Ready to build</span></div><h3>Implement document upload validation</h3><p>Validate file type and size on the server, return clear errors, and keep uploaded documents private by default.</p><div className="tag-row"><span className="tag">API route</span><span className="tag">Validation</span><span className="tag">Security</span></div></div>
                 <div className="prompt-card"><div className="prompt-card-top"><span className="prompt-index">TASK / 004</span><span className="status">Blocked by 003</span></div><h3>Extract text from uploaded PDFs</h3><p>Build the extraction service with bounded processing, useful failure states, and tests for malformed documents.</p><div className="tag-row"><span className="tag">Processing</span><span className="tag">PDF</span><span className="tag">Tests</span></div></div>
               </section>
+
+              <section className="roadmap-panel">
+                <div className="roadmap-heading"><div><div className="eyebrow"><GitBranch size={12} /> BUILD SEQUENCE</div><h2>One clear step after another.</h2><p>A quick look at how a project moves from setup to shipped software.</p></div><button className="text-link" onClick={() => notify("The full roadmap workspace is part of the next build phase.")}>Open roadmap <ArrowRight size={13} /></button></div>
+                <div className="roadmap-list">
+                  {roadmap.map((phase) => <div className={`roadmap-row ${phase.state}`} key={phase.number}><div className="roadmap-state">{phase.state === "complete" ? <Check size={13} /> : phase.state === "active" ? <span /> : <span className="lock-dot" />}</div><div className="roadmap-copy"><div className="roadmap-title">{phase.number} <strong>{phase.title}</strong></div><p>{phase.detail}</p></div><span className="roadmap-tasks">{phase.tasks} tasks</span><span className="roadmap-state-label">{phase.state === "complete" ? "Complete" : phase.state === "active" ? "In progress" : "Up next"}</span></div>)}
+                </div>
+              </section>
             </>
           ) : activeNav === "My projects" ? (
             <section className="panel">
