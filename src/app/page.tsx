@@ -1,287 +1,100 @@
-"use client";
-
-import { useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import Link from "next/link";
 import {
-  Activity, ArrowRight, ArrowUpRight, Bell, BookOpen,
-  Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clock3,
-  Command, Compass, FileCode2, FileText, FolderKanban, GitBranch,
-  Layers3, LayoutDashboard, LifeBuoy, ListChecks, Menu, MoreHorizontal,
-  Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, Zap
+  ArrowDownRight, ArrowUpRight, Blocks, BookOpenText,
+  Braces, Check, CheckCircle2, CircleDot, ClipboardCheck, Code2,
+  FileCode2, GitBranch, Layers3, ListChecks, MoveUpRight, ScanSearch,
+  Sparkles, TerminalSquare, Workflow
 } from "lucide-react";
 
-type Project = {
-  id: number;
-  name: string;
-  description: string;
-  stack: string[];
-  progress: number;
-  phase: string;
-  updated: string;
-  source?: string;
-};
-
-const initialProjects: Project[] = [
-  { id: 1, name: "Papertrail AI", description: "A calm workspace for reading, understanding and discussing long documents.", stack: ["Next.js", "Supabase", "AI"], progress: 68, phase: "AI summarization", updated: "Updated 24 min ago" },
-  { id: 2, name: "Orbit Finance", description: "Personal finance tools that turn scattered transactions into clear decisions.", stack: ["React", "FastAPI", "Postgres"], progress: 34, phase: "Core dashboard", updated: "Updated yesterday" },
-  { id: 3, name: "Studio Queue", description: "A lightweight booking and client workflow for independent creative studios.", stack: ["Next.js", "Stripe"], progress: 12, phase: "Project foundation", updated: "Updated 3 days ago" }
+const steps = [
+  { n: "01", title: "Bring the brief", body: "Start with a rough idea, a README, a product spec, or an existing GitHub repository. PromptForge gives your project a clear starting point.", icon: BookOpenText, color: "lilac" },
+  { n: "02", title: "Shape the blueprint", body: "Turn the brief into requirements, architecture, a sensible stack, dependencies, and the decisions that need your attention before code begins.", icon: Layers3, color: "orange" },
+  { n: "03", title: "Build in deliberate steps", body: "Get small, ordered coding prompts with file guidance, constraints, acceptance criteria, and verification instructions. Execute them in your coding tool.", icon: TerminalSquare, color: "blue" },
+  { n: "04", title: "Track what is real", body: "Work through prerequisites, mark progress, and record verification outcomes. A task is not complete just because a prompt was generated.", icon: ClipboardCheck, color: "green" }
 ];
 
-const navItems = [
-  { label: "Overview", icon: LayoutDashboard },
-  { label: "My projects", icon: FolderKanban, count: "3" },
-  { label: "Prompt library", icon: FileCode2 },
-  { label: "Activity", icon: Activity }
+const deliverables = [
+  { icon: ScanSearch, title: "A sharper project brief", text: "Requirements, user needs, scope boundaries, and unanswered questions." },
+  { icon: Workflow, title: "A technical blueprint", text: "Architecture, stack recommendations, dependencies, and key trade-offs." },
+  { icon: FileCode2, title: "Ordered coding prompts", text: "Atomic instructions with files, constraints, expected outcomes, and acceptance criteria." },
+  { icon: ListChecks, title: "A build control sheet", text: "Phases, prerequisites, progress, and evidence-backed verification status." }
 ];
 
-const roadmap = [
-  { number: "01", title: "Project foundation", detail: "App shell, tooling and environment", state: "complete", tasks: "4 / 4" },
-  { number: "02", title: "Authentication & data", detail: "Accounts, schema and access rules", state: "complete", tasks: "6 / 6" },
-  { number: "03", title: "Core product experience", detail: "Document workspace and interactions", state: "active", tasks: "3 / 7" },
-  { number: "04", title: "AI summarization", detail: "Provider integration and structured output", state: "locked", tasks: "0 / 5" }
-];
+const faqs = [
+  ["Does PromptForge write or run my code?", "No. PromptForge plans the work and prepares implementation prompts. You execute those prompts in Cursor, Claude Code, GitHub Copilot, or another coding environment. Repository execution and autonomous coding are not part of the current product scope."],
+  ["Who is it built for?", "Developers, indie hackers, and small teams who use AI coding tools but want a more reliable way to plan, sequence, and verify the work."],
+  ["What can I use as project input?", "A plain-language idea, README, product specification, project overview, or an existing GitHub repository. You can combine sources as the workflow develops."],
+  ["How is this different from a prompt generator?", "A prompt generator gives you text. PromptForge organizes the entire build: requirements, architecture, dependencies, ordered tasks, prerequisites, acceptance criteria, and progress."],
+  ["Does it guarantee the generated plan is correct?", "No. Recommendations need review against your actual constraints. PromptForge should make assumptions and gaps visible, not present an AI-generated plan as unquestionable engineering truth."]
+] as const;
 
-export default function HomePage() {
-  const [projects, setProjects] = useState(initialProjects);
-  const [activeNav, setActiveNav] = useState("Overview");
-  const [modalOpen, setModalOpen] = useState(false);
-  const [projectName, setProjectName] = useState("");
-  const [projectDescription, setProjectDescription] = useState("");
-  const [intakeStep, setIntakeStep] = useState(1);
-  const [sourceType, setSourceType] = useState("idea");
-  const [githubUrl, setGithubUrl] = useState("");
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [toast, setToast] = useState("");
-  const [activeProject, setActiveProject] = useState("Papertrail AI");
+function BrandMark() {
+  return <span className="pf-mark" aria-hidden="true"><span /><span /><span /><span /></span>;
+}
 
-  const currentProject = useMemo(() => projects.find((project) => project.name === activeProject) ?? projects[0], [projects, activeProject]);
-
-  function notify(message: string) {
-    setToast(message);
-    window.setTimeout(() => setToast(""), 2600);
-  }
-
-  function createProject() {
-    const name = projectName.trim();
-    if (!name) return;
-    const nextProject: Project = {
-      id: Date.now(),
-      name,
-      description: [projectDescription.trim() || "A new idea, ready to become a well-planned build.", githubUrl.trim() ? `GitHub: ${githubUrl.trim()}` : "", selectedFiles.length ? `Selected files: ${selectedFiles.map((file) => file.name).join(", ")}` : ""].filter(Boolean).join("\n\n"),
-      stack: ["Not decided"],
-      progress: 0,
-      phase: "Project discovery",
-      updated: "Created just now",
-      source: sourceType
-    };
-    setProjects((current) => [nextProject, ...current]);
-    setActiveProject(name);
-    setProjectName("");
-    setProjectDescription("");
-    setGithubUrl("");
-    setSelectedFiles([]);
-    setIntakeStep(1);
-    setSourceType("idea");
-    setModalOpen(false);
-    setActiveNav("My projects");
-    notify("Project workspace created.");
-  }
-
-  const isOverview = activeNav === "Overview";
-
+export default function LandingPage() {
   return (
-    <div className="app-shell">
-      <aside className={`sidebar ${mobileNavOpen ? "open" : ""}`}>
-        <div className="brand">
-          <div className="brand-symbol"><Command size={19} strokeWidth={2.5} /></div>
-          <div className="brand-name">prompt<span>forge</span></div>
-        </div>
-
-        <button className="workspace-switch" type="button" onClick={() => notify("You are in your personal workspace.")}>
-          <span className="workspace-avatar">VI</span>
-          <span className="workspace-meta"><strong>Your workspace</strong><small>Personal workspace</small></span>
-          <ChevronDown size={14} color="var(--subtle)" />
-        </button>
-
-        <div className="nav-label">Workspace</div>
-        <nav className="nav-list" aria-label="Main navigation">
-          {navItems.map(({ label, icon: Icon, count }) => (
-            <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); setMobileNavOpen(false); }}>
-              <Icon size={16} strokeWidth={1.8} />
-              <span>{label}</span>
-              {count ? <span className="nav-count">{projects.length}</span> : null}
-            </button>
-          ))}
+    <main className="landing-page">
+      <div className="landing-grain" aria-hidden="true" />
+      <header className="landing-nav wrap">
+        <Link href="/" className="landing-brand" aria-label="PromptForge home"><BrandMark /><span>promptforge</span><sup>®</sup></Link>
+        <nav aria-label="Main navigation" className="landing-links">
+          <a href="#how-it-works">How it works</a>
+          <a href="#what-you-get">What you get</a>
+          <a href="#faq">FAQ</a>
         </nav>
+        <Link href="/app" className="nav-cta">Open workspace <ArrowUpRight size={15} /></Link>
+      </header>
 
-        <div style={{ height: 26 }} />
-        <div className="nav-label">Resources</div>
-        <nav className="nav-list" aria-label="Resources">
-          <button className="nav-item" onClick={() => notify("Documentation is coming with the first release.")}><BookOpen size={16} /><span>Documentation</span><ArrowUpRight size={12} style={{ marginLeft: "auto" }} /></button>
-          <button className="nav-item" onClick={() => notify("Help center is being prepared.")}><LifeBuoy size={16} /><span>Help & support</span></button>
-          <button className="nav-item" onClick={() => notify("Settings will be available after account setup.")}><Settings2 size={16} /><span>Settings</span></button>
-        </nav>
-
-        <div className="sidebar-spacer" />
-        <div className="usage-card">
-          <div className="usage-top"><span>Planning credits</span><strong>34 / 100</strong></div>
-          <div className="usage-track"><div className="usage-fill" /></div>
-          <div className="usage-note">Your monthly allowance</div>
+      <section className="hero wrap">
+        <div className="hero-copy">
+          <div className="issue-line"><span className="issue-dot" /> THE BUILD PLAN FOR AI-ASSISTED SOFTWARE</div>
+          <h1>Good software<br />starts <em>before</em> the<br /><span className="hero-highlight">first prompt.</span></h1>
+          <p className="hero-lede">PromptForge turns your software idea into a reviewed technical blueprint and a sequence of focused coding prompts — so you can build with AI without losing the plot.</p>
+          <div className="hero-actions"><Link href="/app" className="button-ink">Plan a project <ArrowUpRight size={16} /></Link><a href="#how-it-works" className="text-action">See how it works <ArrowDownRight size={16} /></a></div>
+          <div className="hero-proof"><span><Check size={13} /> Clear scope before code</span><span><Check size={13} /> One step at a time</span><span><Check size={13} /> You stay in control</span></div>
         </div>
-        <div className="profile-row">
-          <div className="profile-avatar">VI</div>
-          <div className="profile-copy"><strong>Workspace owner</strong><small>Free plan · Preview</small></div>
-          <MoreHorizontal size={17} color="var(--subtle)" />
+        <div className="hero-art" aria-label="Illustration of a project plan moving from brief to architecture to coding tasks">
+          <div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" />
+          <div className="art-stamp">FIELD<br />NOTES<br /><b>PF—01</b></div>
+          <div className="art-board">
+            <div className="board-top"><span><i /> PROJECT BLUEPRINT</span><span>REV. 01</span></div>
+            <div className="board-title">From idea<br />to <em>buildable.</em></div>
+            <div className="board-flow">
+              <div className="flow-node node-brief"><BookOpenText size={15} /><span>THE BRIEF</span><b>What are we making?</b></div>
+              <div className="flow-connector"><span /></div>
+              <div className="flow-node node-arch"><Layers3 size={15} /><span>THE BLUEPRINT</span><b>How should it work?</b></div>
+              <div className="flow-connector"><span /></div>
+              <div className="flow-node node-build"><TerminalSquare size={15} /><span>THE BUILD QUEUE</span><b>What happens next?</b></div>
+            </div>
+            <div className="board-foot"><span>PLAN / REVIEW / BUILD</span><span>01 — 04</span></div>
+          </div>
+          <div className="art-note note-left"><span className="note-spark">✳</span><b>Less guessing.</b><small>More intentional building.</small></div>
+          <div className="art-note note-right"><span className="note-check"><Check size={13} /></span><b>Human reviewed</b><small>Not blindly generated.</small></div>
+          <span className="art-coordinate">06° 27′ N / 03° 24′ E</span>
         </div>
-      </aside>
+      </section>
 
-      {mobileNavOpen ? <button className="mobile-overlay" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} /> : null}
+      <div className="ticker" aria-label="Product principles"><div className="ticker-inner"><span>THINK BEFORE YOU SHIP</span><b>✳</b><span>ARCHITECTURE WITH INTENT</span><b>✳</b><span>SMALLER PROMPTS, BETTER BUILDS</span><b>✳</b><span>PROGRESS YOU CAN VERIFY</span><b>✳</b><span>THINK BEFORE YOU SHIP</span><b>✳</b></div></div>
 
-      <div className="main-area">
-        <header className="topbar">
-          <button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={17} /></button>
-          <div className="breadcrumb"><span>Workspace</span><ChevronRight size={13} /><strong>{activeNav}</strong></div>
-          <div className="top-actions">
-            <button className="search-trigger" onClick={() => notify("Search is coming soon.")}><Search size={14} /><span>Search anything</span><span className="keycap">⌘ K</span></button>
-            <button className="icon-action" aria-label="Notifications" onClick={() => notify("You’re all caught up.")}><Bell size={15} /></button>
-            <button className="icon-action" aria-label="Help" onClick={() => notify("Help center is coming soon.")}><CircleHelp size={15} /></button>
-          </div>
-        </header>
+      <section className="intro-section wrap" id="what-it-does">
+        <div className="section-kicker">01 / THE IDEA</div>
+        <div className="intro-grid"><h2>AI can write the code.<br /><span>Who is planning the build?</span></h2><div className="intro-copy"><p>AI coding tools are fast. But when requirements are fuzzy, architecture is improvised, and tasks are too large, speed turns into rework.</p><p><strong>PromptForge is the planning and control layer around your AI coding workflow.</strong> It helps you decide what to build, how to structure it, and what to ask your coding assistant to do next.</p><div className="scope-note"><CircleDot size={14} /><span><b>Important distinction</b> — PromptForge does not replace your coding tool. It gives that tool a better plan to follow.</span></div></div></div>
+      </section>
 
-        <main className="content">
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow"><span className="eyebrow-dot" /> YOUR DEVELOPMENT, WITH DIRECTION <span className="preview-badge">PREVIEW · SAMPLE DATA</span></div>
-              <h1>{isOverview ? "Your workspace, in focus." : activeNav}</h1>
-              <p>{isOverview ? "This visual preview uses sample projects and metrics. Your real workspace will appear here once project storage is connected." : activeNav === "My projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Prompt library" ? "Reusable instructions for more consistent AI-assisted development." : "A running history of the decisions and progress across your workspace."}</p>
-            </div>
-            <Button variant="primary" onClick={() => setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> New project</Button>
-          </div>
+      <section className="steps-section" id="how-it-works"><div className="wrap"><div className="section-heading"><div><div className="section-kicker">02 / THE METHOD</div><h2>Four moves.<br /><em>One coherent build.</em></h2></div><p>From the first rough thought to the next verified task. Your project stays understandable at every stage.</p></div><div className="steps-grid">{steps.map(({ n, title, body, icon: Icon, color }) => <article className={`step-card ${color}`} key={n}><div className="step-card-top"><span>{n} / 04</span><Icon size={19} strokeWidth={1.7} /></div><div className="step-rule" /><h3>{title}</h3><p>{body}</p><span className="step-arrow"><ArrowUpRight size={15} /></span></article>)}</div></div></section>
 
-          {isOverview ? (
-            <>
-              <section className="stats-grid" aria-label="Workspace summary">
-                <div className="stat-card"><div className="stat-label"><FolderKanban size={13} /> Active projects</div><div className="stat-value">{projects.length.toString().padStart(2, "0")}</div><div className="stat-foot"><span className="positive">+1 this month</span> · across your workspace</div></div>
-                <div className="stat-card"><div className="stat-label"><ListChecks size={13} /> Tasks completed</div><div className="stat-value">13<span style={{ color: "var(--subtle)", fontSize: 14 }}> / 32</span></div><div className="stat-foot">Across all development plans</div></div>
-                <div className="stat-card"><div className="stat-label"><WandSparkles size={13} /> Prompts generated</div><div className="stat-value">28</div><div className="stat-foot">Ready to use in your coding agent</div></div>
-                <div className="stat-card"><div className="stat-label"><Zap size={13} /> Planning credits</div><div className="stat-value">34<span style={{ color: "var(--subtle)", fontSize: 14 }}> / 100</span></div><div className="stat-foot">Resets in 12 days</div></div>
-              </section>
+      <section className="deliver-section wrap" id="what-you-get"><div className="section-kicker">03 / THE OUTPUT</div><div className="deliver-heading"><h2>Not another wall<br />of generated text.</h2><p>A useful project plan is made of things you can inspect, challenge, and act on. Here is what PromptForge is designed to produce.</p></div><div className="deliver-grid">{deliverables.map(({ icon: Icon, title, text }, i) => <article className="deliver-item" key={title}><div className="deliver-icon"><Icon size={19} /></div><div><span className="deliver-index">0{i + 1}</span><h3>{title}</h3><p>{text}</p></div><MoveUpRight size={16} className="deliver-arrow" /></article>)}</div></section>
 
-              <section className="dashboard-grid">
-                <div className="panel">
-                  <div className="panel-head"><div><h2>Projects in motion</h2><p>Your latest work, with the next step always in view.</p></div><button className="text-link" onClick={() => setActiveNav("My projects")}>All projects <ArrowRight size={13} /></button></div>
-                  <div className="project-list">
-                    {projects.slice(0, 4).map((project, index) => (
-                      <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.name); notify(`Opened ${project.name} workspace.`); }}>
-                        <span className="project-icon">{index === 0 ? <FileText size={17} /> : index === 1 ? <Layers3 size={17} /> : <Compass size={17} />}</span>
-                        <span className="project-info"><strong>{project.name}</strong><small>{project.phase} · {project.updated}</small></span>
-                        <span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span>
-                        <span className="status">{project.progress === 100 ? "Complete" : "In progress"}</span>
-                        <ChevronRight size={15} color="var(--subtle)" />
-                      </button>
-                    ))}
-                    {projects.length === 0 ? <div className="empty-note">Your first project starts here. Create one to get moving.</div> : null}
-                  </div>
-                </div>
+      <section className="prompt-section"><div className="wrap prompt-layout"><div className="prompt-copy"><div className="section-kicker">04 / THE PROMPT STANDARD</div><h2>Small enough<br />to execute.<br /><em>Specific enough<br />to trust.</em></h2><p>Each coding prompt is designed to carry its own context. No vague “build the whole app” instructions. No hidden assumptions about what done means.</p><Link href="/app" className="button-paper">Start a project <ArrowUpRight size={15} /></Link></div><div className="prompt-sheet"><div className="sheet-head"><span><Braces size={14} /> PROMPT / 003</span><span className="sheet-status">READY TO REVIEW</span></div><div className="sheet-title">Implement document upload validation</div><p className="sheet-description">Validate incoming documents at the API boundary and keep private files private by default.</p><div className="sheet-block"><span>OBJECTIVE</span><p>Accept supported document formats, reject unsafe or oversized files, and return actionable validation errors.</p></div><div className="sheet-columns"><div className="sheet-block"><span>CONSTRAINTS</span><ul><li>Server-side validation</li><li>Bound file size</li><li>Private by default</li></ul></div><div className="sheet-block"><span>ACCEPTANCE</span><ul><li>Invalid type rejected</li><li>Oversize rejected</li><li>Tests cover edge cases</li></ul></div></div><div className="sheet-footer"><span><GitBranch size={12} /> DEPENDS ON / 002</span><span><CheckCircle2 size={13} /> VERIFICATION REQUIRED</span></div><div className="sheet-margin">PF / WORK ORDER</div></div></div></section>
 
-                <div>
-                  <div className="panel">
-                    <div className="panel-head"><div><h2>Recent activity</h2><p>A little progress adds up.</p></div><button className="icon-action" aria-label="More activity" onClick={() => setActiveNav("Activity")}><MoreHorizontal size={15} /></button></div>
-                    <div className="activity-list">
-                      <div className="activity-item"><span className="activity-marker"><Check size={13} /></span><span className="activity-copy"><strong>Foundation tasks completed</strong><small>Papertrail AI · 24 minutes ago</small></span></div>
-                      <div className="activity-item"><span className="activity-marker"><WandSparkles size={13} /></span><span className="activity-copy"><strong>4 prompts generated</strong><small>Orbit Finance · Yesterday</small></span></div>
-                      <div className="activity-item"><span className="activity-marker"><ShieldCheck size={13} /></span><span className="activity-copy"><strong>Architecture approved</strong><small>Studio Queue · 3 days ago</small></span></div>
-                    </div>
-                  </div>
-                  <div className="next-card">
-                    <div className="next-label">Your next move</div>
-                    <h3>Keep the momentum. One task at a time.</h3>
-                    <p>Pick up where you left off. Your next task is ready when its prerequisites are met.</p>
-                    <button className="secondary-btn" onClick={() => { setActiveNav("My projects"); notify(`Continue ${currentProject?.name ?? "your project"} when you're ready.`); }}>Continue building <ArrowRight size={13} /></button>
-                  </div>
-                </div>
-              </section>
+      <section className="audience-section wrap"><div className="audience-sticker">MADE FOR<br /><b>BUILDERS</b></div><div><div className="section-kicker">05 / WHO IT IS FOR</div><h2>For people building<br />real things with AI.</h2><p>Indie developers, technical founders, and small teams who want AI-assisted development to feel more like engineering and less like improvisation.</p></div><div className="audience-list"><span><Code2 size={15} /> Indie developers</span><span><Blocks size={15} /> Small product teams</span><span><Sparkles size={15} /> AI-native builders</span></div></section>
 
-              <h2 className="section-title">A peek inside your plan</h2>
-              <section className="prompt-grid">
-                <div className="prompt-card"><div className="prompt-card-top"><span className="prompt-index">TASK / 003</span><span className="status">Ready to build</span></div><h3>Implement document upload validation</h3><p>Validate file type and size on the server, return clear errors, and keep uploaded documents private by default.</p><div className="tag-row"><span className="tag">API route</span><span className="tag">Validation</span><span className="tag">Security</span></div></div>
-                <div className="prompt-card"><div className="prompt-card-top"><span className="prompt-index">TASK / 004</span><span className="status">Blocked by 003</span></div><h3>Extract text from uploaded PDFs</h3><p>Build the extraction service with bounded processing, useful failure states, and tests for malformed documents.</p><div className="tag-row"><span className="tag">Processing</span><span className="tag">PDF</span><span className="tag">Tests</span></div></div>
-              </section>
+      <section className="faq-section" id="faq"><div className="wrap faq-layout"><div><div className="section-kicker">06 / GOOD QUESTIONS</div><h2>Before you<br /><em>get building.</em></h2><p>Clear expectations make better products. Here is what PromptForge is — and what it is not.</p></div><div className="faq-list">{faqs.map(([question, answer]) => <details key={question}><summary>{question}<span>+</span></summary><p>{answer}</p></details>)}</div></div></section>
 
-              <section className="roadmap-panel">
-                <div className="roadmap-heading"><div><div className="eyebrow"><GitBranch size={12} /> BUILD SEQUENCE</div><h2>One clear step after another.</h2><p>A quick look at how a project moves from setup to shipped software.</p></div><button className="text-link" onClick={() => notify("The full roadmap workspace is part of the next build phase.")}>Open roadmap <ArrowRight size={13} /></button></div>
-                <div className="roadmap-list">
-                  {roadmap.map((phase) => <div className={`roadmap-row ${phase.state}`} key={phase.number}><div className="roadmap-state">{phase.state === "complete" ? <Check size={13} /> : phase.state === "active" ? <span /> : <span className="lock-dot" />}</div><div className="roadmap-copy"><div className="roadmap-title">{phase.number} <strong>{phase.title}</strong></div><p>{phase.detail}</p></div><span className="roadmap-tasks">{phase.tasks} tasks</span><span className="roadmap-state-label">{phase.state === "complete" ? "Complete" : phase.state === "active" ? "In progress" : "Up next"}</span></div>)}
-                </div>
-              </section>
-            </>
-          ) : activeNav === "My projects" ? (
-            <section className="panel">
-              <div className="panel-head"><div><h2>All projects</h2><p>Select a project to continue its development plan.</p></div><span className="status">{projects.length} projects</span></div>
-              <div className="project-list">
-                {projects.map((project) => <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.name); notify(`Selected ${project.name}. Project detail view is the next build milestone.`); }}><span className="project-icon"><FolderKanban size={17} /></span><span className="project-info"><strong>{project.name}</strong><small>{project.description}</small></span><span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span><ChevronRight size={15} /></button>)}
-              </div>
-            </section>
-          ) : activeNav === "Prompt library" ? (
-            <section className="prompt-grid">
-              {["Project foundation", "Database schema", "Secure API endpoint", "Accessible interface"].map((title, index) => <article className="prompt-card" key={title}><div className="prompt-card-top"><span className="prompt-index">TEMPLATE / 0{index + 1}</span><FileCode2 size={15} color="var(--violet)" /></div><h3>{title}</h3><p>A reusable starting point for focused implementation tasks, with constraints and verification steps.</p><div className="tag-row"><span className="tag">Template preview</span></div></article>)}
-            </section>
-          ) : (
-            <section className="panel"><div className="panel-head"><div><h2>Workspace activity</h2><p>Your implementation history will appear here.</p></div></div><div className="activity-list"><div className="activity-item"><span className="activity-marker"><CheckCircle2 size={13} /></span><span className="activity-copy"><strong>Project foundation reviewed</strong><small>Papertrail AI · Today</small></span></div><div className="activity-item"><span className="activity-marker"><Clock3 size={13} /></span><span className="activity-copy"><strong>Next task awaiting implementation</strong><small>Orbit Finance · Yesterday</small></span></div></div></section>
-          )}
-        </main>
-      </div>
+      <section className="final-cta wrap"><div className="cta-scribble">✳</div><div className="section-kicker">YOUR NEXT BUILD STARTS HERE</div><h2>Make a plan.<br /><em>Then make it real.</em></h2><p>Bring the idea. Leave with a clearer path from first decision to finished software.</p><Link href="/app" className="button-ink">Open PromptForge <ArrowUpRight size={16} /></Link><span className="cta-footnote">A planning workspace for developers who care how things are built.</span></section>
 
-      <Dialog open={modalOpen} onOpenChange={(open) => { setModalOpen(open); if (!open) setIntakeStep(1); }}>
-        <DialogContent className="modal intake-modal">
-          <DialogHeader>
-            <span className="eyebrow" style={{ margin: 0 }}><Sparkles size={12} /> NEW PROJECT · STEP {intakeStep} OF 3</span>
-            <div className="intake-progress" aria-label={`Step ${intakeStep} of 3`}><span style={{ width: `${intakeStep / 3 * 100}%` }} /></div>
-            <DialogTitle id="new-project-title">{intakeStep === 1 ? "Start with what you have." : intakeStep === 2 ? "Add your project context." : "Review your project intake."}</DialogTitle>
-            <DialogDescription>{intakeStep === 1 ? "Choose the best starting point. You can add more context in the next step." : intakeStep === 2 ? "Give PromptForge enough context to understand what you want to build." : "Check the details before creating your project workspace."}</DialogDescription>
-          </DialogHeader>
-
-          {intakeStep === 1 ? (
-            <div className="source-options" role="radiogroup" aria-label="Project starting point">
-              {[
-                { id: "idea", icon: <Sparkles size={18} />, title: "A new idea", detail: "Start from a product idea or rough brief." },
-                { id: "readme", icon: <FileText size={18} />, title: "README or specification", detail: "Paste existing documentation or requirements." },
-                { id: "github", icon: <GitBranch size={18} />, title: "An existing GitHub project", detail: "Use a repository URL as project context." },
-                { id: "files", icon: <FileCode2 size={18} />, title: "Project files", detail: "Select documents to include in your intake." }
-              ].map((option) => <button type="button" key={option.id} role="radio" aria-checked={sourceType === option.id} className={`source-option ${sourceType === option.id ? "selected" : ""}`} onClick={() => setSourceType(option.id)}><span className="source-icon">{option.icon}</span><span><strong>{option.title}</strong><small>{option.detail}</small></span><span className="source-radio" /></button>)}
-            </div>
-          ) : null}
-
-          {intakeStep === 2 ? (
-            <div className="intake-fields">
-              <div><label htmlFor="project-name">Project name</label><input id="project-name" autoFocus maxLength={80} placeholder="e.g. A marketplace for local makers" value={projectName} onChange={(event) => setProjectName(event.target.value)} /></div>
-              {sourceType === "github" ? <div><label htmlFor="github-url">GitHub repository URL</label><input id="github-url" type="url" placeholder="https://github.com/owner/repository" value={githubUrl} onChange={(event) => setGithubUrl(event.target.value)} /><small className="field-hint">Repository access and analysis are not connected in this preview.</small></div> : null}
-              {sourceType === "files" ? <div><label htmlFor="project-files">Select project documents</label><input id="project-files" type="file" multiple accept=".md,.txt,.pdf,.docx,.json,.yaml,.yml,.ts,.tsx,.js,.jsx,.py" onChange={(event) => setSelectedFiles(Array.from(event.target.files ?? []))} /><small className="field-hint">Files are selected in your browser only. They are not uploaded or processed yet.</small>{selectedFiles.length ? <div className="selected-files">{selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024).toFixed(0)} KB</span>)}</div> : null}</div> : null}
-              <div><label htmlFor="project-description">{sourceType === "readme" ? "Paste your README or specification" : "What are you building?"} <span className="optional-label">(optional)</span></label><textarea id="project-description" rows={5} maxLength={12000} placeholder={sourceType === "readme" ? "Paste your README, product requirements, or technical specification…" : "Describe the problem, intended users, and what the product should do…"} value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /><small className="field-hint">{projectDescription.length.toLocaleString()} / 12,000 characters</small></div>
-            </div>
-          ) : null}
-
-          {intakeStep === 3 ? (
-            <div className="intake-review">
-              <div className="review-row"><span>Starting point</span><strong>{({ idea: "New idea", readme: "README / specification", github: "GitHub repository", files: "Project files" } as Record<string, string>)[sourceType]}</strong></div>
-              <div className="review-row"><span>Project name</span><strong>{projectName.trim()}</strong></div>
-              {githubUrl ? <div className="review-row"><span>Repository</span><strong className="review-value">{githubUrl}</strong></div> : null}
-              {selectedFiles.length ? <div className="review-row"><span>Selected files</span><strong>{selectedFiles.length} file(s) selected</strong></div> : null}
-              <div className="review-description"><span>Project context</span><p>{projectDescription.trim() || "No additional context supplied."}</p></div>
-              <div className="preview-notice"><ShieldCheck size={16} /><span>This creates a local preview workspace only. No AI analysis, file upload, or GitHub access will run yet.</span></div>
-            </div>
-          ) : null}
-
-          <div className="modal-actions intake-actions">
-            {intakeStep > 1 ? <Button variant="secondary" onClick={() => setIntakeStep((step) => step - 1)}>Back</Button> : <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>}
-            {intakeStep < 3 ? <Button variant="primary" disabled={intakeStep === 2 && (!projectName.trim() || (sourceType === "github" && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(githubUrl.trim())))} onClick={() => setIntakeStep((step) => step + 1)}>Continue <ArrowRight size={13} /></Button> : <Button variant="primary" onClick={createProject}>Create workspace <Check size={14} /></Button>}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {toast ? <div role="status" aria-live="polite" className="toast">{toast}</div> : null}
-    </div>
+      <footer className="landing-footer"><div className="wrap footer-inner"><Link href="/" className="landing-brand"><BrandMark /><span>promptforge</span><sup>®</sup></Link><span>PLAN WITH INTENT. BUILD WITH CLARITY.</span><Link href="/app">Workspace <ArrowUpRight size={13} /></Link><small>© {new Date().getFullYear()} PromptForge</small></div></footer>
+    </main>
   );
 }
