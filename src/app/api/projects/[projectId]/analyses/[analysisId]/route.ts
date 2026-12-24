@@ -20,6 +20,8 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   const { data: project } = await supabase.from("projects").select("archived_at").eq("id", projectId).eq("owner_id", user.id).single();
   if (project?.archived_at) return NextResponse.json({ error: "Restore this project before changing its planning decisions." }, { status: 409 });
 
+  if (parsed.data.answers && analysis.kind !== "discovery") return NextResponse.json({ error: "Clarification answers can only be saved to a discovery brief." }, { status: 400 });
+  if (parsed.data.approved && analysis.kind === "roadmap") return NextResponse.json({ error: "Roadmaps are tracked through their implementation tasks, not a separate approval step." }, { status: 400 });
   if (parsed.data.approved) {
     const { data: latest } = await supabase.from("project_analyses").select("id").eq("project_id", projectId).eq("owner_id", user.id).eq("kind", analysis.kind).order("version", { ascending: false }).limit(1).maybeSingle();
     if (latest?.id !== analysisId) return NextResponse.json({ error: "Only the latest planning version can be approved." }, { status: 409 });
