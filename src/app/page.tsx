@@ -91,7 +91,7 @@ export default function HomePage() {
 
         <button className="workspace-switch" type="button" onClick={() => notify("You are in your personal workspace.")}>
           <span className="workspace-avatar">VI</span>
-          <span className="workspace-meta"><strong>Victor’s workspace</strong><small>Personal workspace</small></span>
+          <span className="workspace-meta"><strong>Your workspace</strong><small>Personal workspace</small></span>
           <ChevronDown size={14} color="var(--subtle)" />
         </button>
 
@@ -122,7 +122,7 @@ export default function HomePage() {
         </div>
         <div className="profile-row">
           <div className="profile-avatar">VI</div>
-          <div className="profile-copy"><strong>Victor Ikaraoha</strong><small>Free plan · Preview</small></div>
+          <div className="profile-copy"><strong>Workspace owner</strong><small>Free plan · Preview</small></div>
           <MoreHorizontal size={17} color="var(--subtle)" />
         </div>
       </aside>
@@ -143,9 +143,9 @@ export default function HomePage() {
         <main className="content">
           <div className="page-heading">
             <div>
-              <div className="eyebrow"><span className="eyebrow-dot" /> YOUR DEVELOPMENT, WITH DIRECTION</div>
-              <h1>{isOverview ? "Good evening, Victor." : activeNav}</h1>
-              <p>{isOverview ? "A clear plan makes a better build. Here’s where your projects stand." : activeNav === "My projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Prompt library" ? "Reusable instructions for more consistent AI-assisted development." : "A running history of the decisions and progress across your workspace."}</p>
+              <div className="eyebrow"><span className="eyebrow-dot" /> YOUR DEVELOPMENT, WITH DIRECTION <span className="preview-badge">PREVIEW · SAMPLE DATA</span></div>
+              <h1>{isOverview ? "Your workspace, in focus." : activeNav}</h1>
+              <p>{isOverview ? "This visual preview uses sample projects and metrics. Your real workspace will appear here once project storage is connected." : activeNav === "My projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Prompt library" ? "Reusable instructions for more consistent AI-assisted development." : "A running history of the decisions and progress across your workspace."}</p>
             </div>
             <Button variant="primary" onClick={() => setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> New project</Button>
           </div>
