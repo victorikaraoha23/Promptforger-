@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react";
 import {
-  Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookOpen,
+  Activity, ArrowRight, ArrowUpRight, Bell, BookOpen,
   Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clock3,
-  Command, Compass, FileCode2, FileText, FolderKanban, GitBranch,
+  Command, Compass, FileCode2, FileText, FolderKanban,
   Layers3, LayoutDashboard, LifeBuoy, ListChecks, Menu, MoreHorizontal,
   Plus, Search, Settings2, ShieldCheck, Sparkles, WandSparkles, X, Zap
 } from "lucide-react";
