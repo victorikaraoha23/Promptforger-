@@ -18,6 +18,8 @@ Complete one phase at a time. Each phase has a written scope, acceptance criteri
 - [x] Produce detailed frontend implementation specifications.
 - [x] Establish dashboard preview and responsive workspace shell.
 - [x] Add a three-step project intake prototype for ideas, pasted specifications, GitHub URLs, and local file selection.
+- [x] Add an editorial public landing page that explains the planning workflow, deliverables, execution boundary, and intended audience.
+- [x] Preserve the workspace preview at `/app`, separate from the public landing page.
 - [ ] Review landing page, onboarding, and remaining core screen specifications.
 **Gate:** every MVP journey and screen state is specified and reviewed.
 
@@ -98,4 +100,4 @@ Complete one phase at a time. Each phase has a written scope, acceptance criteri
 
 ## Current status
 
-The repository foundation and initial dashboard preview are in place. The project intake UI now supports selecting a source type, entering project details, choosing local files in the browser, reviewing the intake, and creating a local in-memory preview project. This is not a backend upload or AI analysis workflow: selected files are not transmitted or persisted, GitHub repositories are not fetched, and project state is lost on refresh. Phase 1 still requires review of the public landing page and remaining MVP screens. No application feature should be reported as production-ready until code and tests prove it.
+The repository foundation, editorial public landing page, and initial dashboard preview are in place. The project intake UI now supports selecting a source type, entering project details, choosing local files in the browser, reviewing the intake, and creating a local in-memory preview project. This is not a backend upload or AI analysis workflow: selected files are not transmitted or persisted, GitHub repositories are not fetched, and project state is lost on refresh. Phase 1 still requires review of the public landing page and remaining MVP screens. No application feature should be reported as production-ready until code and tests prove it.
