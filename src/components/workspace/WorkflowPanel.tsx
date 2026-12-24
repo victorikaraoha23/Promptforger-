@@ -51,12 +51,13 @@ const statusOptions = [
 ];
 
 export function WorkflowPanel({
-  project, section, onNotify, onNavigate,
+  project, section, onNotify, onNavigate, onWorkspaceChanged,
 }: {
   project: Project | null;
   section: string;
   onNotify: (message: string) => void;
   onNavigate: (section: string) => void;
+  onWorkspaceChanged?: () => void;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [analyses, setAnalyses] = useState<Record<string, Analysis>>({});
@@ -111,7 +112,8 @@ export function WorkflowPanel({
     if (!project) return;
     const data = await fetchProjectData(project.id);
     applyProjectData(data, project.id);
-  }, [applyProjectData, fetchProjectData, project]);
+    onWorkspaceChanged?.();
+  }, [applyProjectData, fetchProjectData, onWorkspaceChanged, project]);
 
   const projectId = project?.id;
   useEffect(() => {

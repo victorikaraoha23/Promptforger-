@@ -83,7 +83,11 @@ export async function extractProjectSources(supabase: SupabaseClient, userId: st
         extracted = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
       }
       const trimmed = redactSensitiveText(extracted.replace(/\u0000/g, "").trim()).slice(0, MAX_TEXT_PER_FILE);
-      if (!trimmed) { failures.push(`${file.file_name}: no readable text found`); continue; }
+      if (!trimmed) {
+        failures.push(`${file.file_name}: no readable text found`);
+        await supabase.from("project_files").update({ processing_status: "failed", processing_error: "No readable text was found in this file." }).eq("id", file.id).eq("project_id", projectId).eq("owner_id", userId);
+        continue;
+      }
       const bounded = trimmed.slice(0, MAX_TOTAL_TEXT - totalText);
       textParts.push(`SOURCE: ${file.file_name}\n${bounded}`);
       totalText += bounded.length;

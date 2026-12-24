@@ -17,10 +17,14 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   if (!parsed.success || Object.keys(parsed.data).length === 0) return NextResponse.json({ error: "No valid project changes were supplied." }, { status: 400 });
 
   const { projectId } = await params;
-  const update: { name?: string; description?: string; archived_at?: string | null } = {};
+  const update: { name?: string; description?: string; archived_at?: string | null; status?: string } = {};
   if (parsed.data.name !== undefined) update.name = parsed.data.name;
   if (parsed.data.description !== undefined) update.description = parsed.data.description;
-  if (parsed.data.archived !== undefined) update.archived_at = parsed.data.archived ? new Date().toISOString() : null;
+  if (parsed.data.archived !== undefined) {
+    const { data: existing } = await supabase.from("projects").select("progress").eq("id", projectId).eq("owner_id", user.id).single();
+    update.archived_at = parsed.data.archived ? new Date().toISOString() : null;
+    update.status = parsed.data.archived ? "archived" : existing?.progress === 100 ? "completed" : (existing?.progress ?? 0) > 0 ? "building" : "planning";
+  }
 
   const { data: project, error } = await supabase.from("projects").update(update)
     .eq("id", projectId).eq("owner_id", user.id)

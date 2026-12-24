@@ -148,14 +148,20 @@ export default function WorkspacePage() {
           supabase.from("project_tasks").select("id, title, description, phase, status, prompt, project_id").in("project_id", projectIds),
           supabase.from("project_activity").select("id, summary, created_at, project_id").in("project_id", projectIds).order("created_at", { ascending: false }).limit(5),
           supabase.from("requirements").select("id").in("project_id", projectIds),
-          supabase.from("project_analyses").select("project_id, kind, approved_at").in("project_id", projectIds).order("version", { ascending: false }),
+          supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version").in("project_id", projectIds).order("version", { ascending: false }),
         ]);
         const taskRows = taskResult.data ?? [];
         setWorkspaceStats({ totalTasks: taskRows.length, completedTasks: taskRows.filter((task) => task.status === "completed").length, prompts: taskRows.filter((task) => Boolean(task.prompt)).length, requirements: requirementResult.data?.length ?? 0 });
         setNextTasks(taskRows.filter((task) => task.status !== "completed").slice(0, 3) as Array<{ id: string; title: string; description: string; phase: string; status: string; project_id: string }>);
         setRecentActivity((activityResult.data ?? []) as Array<{ id: string; summary: string; created_at: string; project_id: string }>);
         const stageMap: Record<string, boolean> = {};
-        for (const item of analysisResult.data ?? []) if (!(`${item.project_id}:${item.kind}` in stageMap)) stageMap[`${item.project_id}:${item.kind}`] = Boolean(item.approved_at);
+        const discoveryVersions = new Map<string, number>();
+        for (const item of analysisResult.data ?? []) if (item.kind === "discovery" && !discoveryVersions.has(item.project_id)) discoveryVersions.set(item.project_id, item.version);
+        for (const item of analysisResult.data ?? []) {
+          const key = `${item.project_id}:${item.kind}`;
+          if (key in stageMap) continue;
+          stageMap[key] = item.kind === "roadmap" ? true : Boolean(item.approved_at) && (item.kind !== "architecture" || item.source_version === discoveryVersions.get(item.project_id));
+        }
         setStageStatus(stageMap);
       } else {
         setWorkspaceStats({ totalTasks: 0, completedTasks: 0, prompts: 0, requirements: 0 });
@@ -223,6 +229,7 @@ export default function WorkspacePage() {
       setProjectName(""); setProjectDescription(""); setGithubUrl(""); setSelectedFiles([]);
       setIntakeStep(1); setSourceType("idea"); setModalOpen(false); setActiveNav("Project detail");
       setFailedUploads(failures); setFailedUploadProjectId(failures.length ? data.id : null);
+      void refreshOverview();
       notify(failures.length ? `Project created. ${uploaded} file(s) uploaded; ${failures.length} need attention and can be retried.` : uploaded ? "Project created and source files uploaded." : "Project workspace created.");
     } finally {
       setCreatingProject(false);
@@ -246,6 +253,7 @@ export default function WorkspacePage() {
       if (!remaining.length) setFailedUploadProjectId(null);
       const { data } = await supabase.from("project_files").select("id, storage_path, file_name, mime_type, size_bytes").eq("project_id", currentProject.id).order("created_at", { ascending: false });
       setProjectFilesByProject((current) => ({ ...current, [currentProject.id]: (data ?? []) as ProjectFile[] }));
+      void refreshOverview();
       notify(remaining.length ? `${uploaded} file(s) uploaded; ${remaining.length} still need attention.` : "All source files uploaded successfully.");
     } finally {
       setRetryingUploads(false);
@@ -278,6 +286,7 @@ export default function WorkspacePage() {
       if (uploaded) await supabase.from("project_activity").insert({ project_id: currentProject.id, owner_id: user.id, event_type: "source_files_uploaded", summary: `${uploaded} source file(s) uploaded`, details: { count: uploaded } });
       const { data } = await supabase.from("project_files").select("id, storage_path, file_name, mime_type, size_bytes").eq("project_id", currentProject.id).order("created_at", { ascending: false });
       setProjectFilesByProject((current) => ({ ...current, [currentProject.id]: (data ?? []) as ProjectFile[] }));
+      void refreshOverview();
       notify(failures.length ? `${uploaded} file(s) uploaded; ${failures.length} need attention.` : `${uploaded} source file(s) added.`);
     } finally { setUploadingAdditionalFiles(false); }
   }
@@ -291,10 +300,44 @@ export default function WorkspacePage() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Source file could not be removed.");
       setProjectFilesByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).filter((item) => item.id !== file.id) }));
+      void refreshOverview();
       notify("Source file removed.");
     } catch (error) { notify(error instanceof Error ? error.message : "Source file could not be removed."); }
     finally { setProjectActionBusy(false); }
   }
+
+  const refreshOverview = useCallback(async () => {
+    const { data: projectRows, error: projectError } = await supabase.from("projects").select("*").order("updated_at", { ascending: false });
+    if (projectError) { notify("Workspace overview could not be refreshed."); return; }
+    const rows = (projectRows ?? []).map((row) => ({ id: row.id, name: row.name, description: row.description ?? "", stack: row.stack ?? [], progress: row.progress ?? 0, phase: row.phase ?? "Project discovery", updated: new Date(row.updated_at).toLocaleDateString(), source: row.source, archived_at: row.archived_at ?? null })) as Project[];
+    setProjects(rows);
+    setActiveProject((current) => rows.some((project) => project.id === current && !project.archived_at) ? current : rows.find((project) => !project.archived_at)?.id ?? "");
+    const ids = rows.filter((project) => !project.archived_at).map((project) => project.id);
+    if (!ids.length) {
+      setWorkspaceStats({ totalTasks: 0, completedTasks: 0, prompts: 0, requirements: 0 });
+      setRecentActivity([]); setNextTasks([]); setStageStatus({}); return;
+    }
+    const [taskResult, activityResult, requirementResult, analysisResult] = await Promise.all([
+      supabase.from("project_tasks").select("id, title, description, phase, status, prompt, project_id").in("project_id", ids),
+      supabase.from("project_activity").select("id, summary, created_at, project_id").in("project_id", ids).order("created_at", { ascending: false }).limit(5),
+      supabase.from("requirements").select("id").in("project_id", ids),
+      supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version").in("project_id", ids).order("version", { ascending: false }),
+    ]);
+    if (taskResult.error || activityResult.error || requirementResult.error || analysisResult.error) { notify("Some workspace overview metrics could not be refreshed."); return; }
+    const tasks = taskResult.data ?? [];
+    setWorkspaceStats({ totalTasks: tasks.length, completedTasks: tasks.filter((task) => task.status === "completed").length, prompts: tasks.filter((task) => Boolean(task.prompt)).length, requirements: requirementResult.data?.length ?? 0 });
+    setNextTasks(tasks.filter((task) => task.status !== "completed").slice(0, 3) as Array<{ id: string; title: string; description: string; phase: string; status: string; project_id: string }>);
+    setRecentActivity((activityResult.data ?? []) as Array<{ id: string; summary: string; created_at: string; project_id: string }>);
+    const stages: Record<string, boolean> = {};
+    const latestDiscovery = new Map<string, number>();
+    for (const item of analysisResult.data ?? []) if (item.kind === "discovery" && !latestDiscovery.has(item.project_id)) latestDiscovery.set(item.project_id, item.version);
+    for (const item of analysisResult.data ?? []) {
+      const key = `${item.project_id}:${item.kind}`;
+      if (key in stages) continue;
+      stages[key] = item.kind === "roadmap" ? true : Boolean(item.approved_at) && (item.kind !== "architecture" || item.source_version === latestDiscovery.get(item.project_id));
+    }
+    setStageStatus(stages);
+  }, [notify, supabase]);
 
   function openProjectEditor() {
     if (!currentProject) return;
@@ -310,7 +353,7 @@ export default function WorkspacePage() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Project details could not be saved.");
       setProjects((current) => current.map((project) => project.id === currentProject.id ? { ...project, name: payload.project.name, description: payload.project.description, updated: new Date(payload.project.updated_at).toLocaleDateString() } : project));
-      setProjectEditOpen(false); notify("Project details saved.");
+      setProjectEditOpen(false); void refreshOverview(); notify("Project details saved.");
     } catch (error) { notify(error instanceof Error ? error.message : "Project details could not be saved."); }
     finally { setProjectActionBusy(false); }
   }
@@ -325,7 +368,7 @@ export default function WorkspacePage() {
       const archivedId = currentProject.id;
       setProjects((current) => current.map((project) => project.id === archivedId ? { ...project, archived_at: payload.project.archived_at } : project));
       const next = projects.find((project) => project.id !== archivedId && !project.archived_at);
-      setActiveProject(next?.id ?? ""); setActiveNav("Projects"); notify("Project archived.");
+      setActiveProject(next?.id ?? ""); setActiveNav("Projects"); void refreshOverview(); notify("Project archived.");
     } catch (error) { notify(error instanceof Error ? error.message : "Project could not be archived."); }
     finally { setProjectActionBusy(false); }
   }
@@ -338,7 +381,7 @@ export default function WorkspacePage() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Project could not be restored.");
       setProjects((current) => current.map((project) => project.id === projectId ? { ...project, archived_at: null } : project));
-      notify("Project restored.");
+      void refreshOverview(); notify("Project restored.");
     } catch (error) { notify(error instanceof Error ? error.message : "Project could not be restored."); }
     finally { setProjectActionBusy(false); }
   }
@@ -353,7 +396,7 @@ export default function WorkspacePage() {
       if (!response.ok) throw new Error(payload.error ?? "Project could not be deleted.");
       const remaining = projects.filter((project) => project.id !== deletedId && !project.archived_at);
       setProjects((current) => current.filter((project) => project.id !== deletedId));
-      setActiveProject(remaining[0]?.id ?? ""); setActiveNav("Projects");
+      setActiveProject(remaining[0]?.id ?? ""); setActiveNav("Projects"); void refreshOverview();
       setFailedUploads([]); setFailedUploadProjectId(null); notify("Project and its uploaded files deleted.");
     } catch (error) { notify(error instanceof Error ? error.message : "Project could not be deleted."); }
     finally { setProjectActionBusy(false); }
@@ -383,6 +426,7 @@ export default function WorkspacePage() {
       setRequirementFormOpen(false); setEditingRequirementId(null); setRequirementProjectId(null);
       await supabase.from("project_activity").insert({ project_id: projectId, owner_id: user.id, event_type: editingRequirementId ? "requirement_updated" : "requirement_added", summary: editingRequirementId ? "Requirement updated" : "Requirement added", details: { title: requirementDraft.title.trim() } });
       if (!editingRequirementId) setWorkspaceStats((stats) => ({ ...stats, requirements: stats.requirements + 1 }));
+      void refreshOverview();
       notify(editingRequirementId ? "Requirement updated." : "Requirement added to this project.");
     } finally {
       setSavingRequirement(false);
@@ -407,7 +451,7 @@ export default function WorkspacePage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (user) await supabase.from("project_activity").insert({ project_id: currentProject.id, owner_id: user.id, event_type: "requirement_removed", summary: "Requirement removed", details: { requirement_id: id } });
     setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).filter((item) => item.id !== id) }));
-    setWorkspaceStats((stats) => ({ ...stats, requirements: Math.max(0, stats.requirements - 1) })); notify("Requirement removed.");
+    setWorkspaceStats((stats) => ({ ...stats, requirements: Math.max(0, stats.requirements - 1) })); void refreshOverview(); notify("Requirement removed.");
   }
 
   const isOverview = activeNav === "Overview";
@@ -594,7 +638,7 @@ export default function WorkspacePage() {
               <section className="roadmap-panel">
                 <div className="roadmap-heading"><div><div className="eyebrow"><GitBranch size={12} /> PLANNING WORKFLOW</div><h2>From idea to build sequence.</h2><p>Each stage unlocks the next after you review and approve the work.</p></div></div>
                 <div className="roadmap-list">
-                  {[{ key: "discovery", title: "Product discovery", detail: "Requirements, questions and assumptions", section: "Requirements" }, { key: "architecture", title: "Architecture review", detail: "System boundaries, stack and trade-offs", section: "Architecture" }, { key: "roadmap", title: "Implementation roadmap", detail: "Phases, dependencies and coding prompts", section: "Planning" }].map((stage, index) => <button type="button" className="roadmap-row" key={stage.key} onClick={() => setActiveNav(stage.section)}><div className="roadmap-state">{stageStatus[`${currentProject?.id}:${stage.key}`] ? <Check size={13} /> : <span />}</div><div className="roadmap-copy"><div className="roadmap-title">0{index + 1} <strong>{stage.title}</strong></div><p>{stage.detail}</p></div><span className="roadmap-state-label">{stageStatus[`${currentProject?.id}:${stage.key}`] ? "Approved" : "Review"}</span><ChevronRight size={14} /></button>)}
+                  {[{ key: "discovery", title: "Product discovery", detail: "Requirements, questions and assumptions", section: "Requirements" }, { key: "architecture", title: "Architecture review", detail: "System boundaries, stack and trade-offs", section: "Architecture" }, { key: "roadmap", title: "Implementation roadmap", detail: "Phases, dependencies and coding prompts", section: "Planning" }].map((stage, index) => <button type="button" className="roadmap-row" key={stage.key} onClick={() => setActiveNav(stage.section)}><div className="roadmap-state">{stageStatus[`${currentProject?.id}:${stage.key}`] ? <Check size={13} /> : <span />}</div><div className="roadmap-copy"><div className="roadmap-title">0{index + 1} <strong>{stage.title}</strong></div><p>{stage.detail}</p></div><span className="roadmap-state-label">{stage.key === "roadmap" ? stageStatus[`${currentProject?.id}:${stage.key}`] ? "Generated" : "Review" : stageStatus[`${currentProject?.id}:${stage.key}`] ? "Approved" : "Review"}</span><ChevronRight size={14} /></button>)}
                 </div>
               </section>
             </>
@@ -609,7 +653,7 @@ export default function WorkspacePage() {
             </section>
           ) : activeNav === "Requirements" ? (
             <section className="requirements-workspace">
-              <WorkflowPanel project={currentProject ?? null} section="Requirements" onNotify={notify} onNavigate={setActiveNav} />
+              <WorkflowPanel project={currentProject ?? null} section="Requirements" onNotify={notify} onNavigate={setActiveNav} onWorkspaceChanged={refreshOverview} />
               <div className="requirements-overview">
                 <div>
                   <span className="detail-kicker">PROJECT / {String(currentProject?.id ?? 0).padStart(3, "0")} Â· REQUIREMENTS REGISTER</span>
@@ -743,7 +787,7 @@ export default function WorkspacePage() {
               </div>
             </section>
           ) : ["Architecture", "Planning", "Prompt Studio", "Tasks & Progress", "Activity", "Settings"].includes(activeNav) ? (
-            <WorkflowPanel project={currentProject ?? null} section={activeNav} onNotify={notify} onNavigate={setActiveNav} />
+            <WorkflowPanel project={currentProject ?? null} section={activeNav} onNotify={notify} onNavigate={setActiveNav} onWorkspaceChanged={refreshOverview} />
           ) : (
             <section className="section-workbench">
               <div className="section-workbench-heading">

@@ -76,7 +76,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       .order("version", { ascending: false }).limit(1).maybeSingle();
     const { data: analysis, error: saveError } = await supabase.from("project_analyses").insert({
       project_id: projectId, owner_id: user.id, kind: stage, version: (latest?.version ?? 0) + 1,
-      content: generated.content, answers: stage === "discovery" ? {} : answers,
+      content: generated.content, answers,
       source_version: stage === "architecture" ? previousDiscovery?.version ?? null : stage === "roadmap" ? previousArchitecture?.version ?? null : null,
       model: generated.model, input_tokens: generated.inputTokens, output_tokens: generated.outputTokens,
     }).select("id, kind, version, source_version, content, answers, approved_at, created_at").single();
@@ -93,6 +93,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     });
     await supabase.from("projects").update({
       phase: stage === "discovery" ? "Product discovery" : stage === "architecture" ? "Architecture review" : "Implementation planning",
+      status: stage === "discovery" ? "discovery" : "planning",
     }).eq("id", projectId).eq("owner_id", user.id);
 
     return NextResponse.json({ analysis, sourceWarnings: sources.failures, publicRepositoryReadmeLoaded: Boolean(githubContext) });

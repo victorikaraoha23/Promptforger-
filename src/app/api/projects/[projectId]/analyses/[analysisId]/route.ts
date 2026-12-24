@@ -49,11 +49,12 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 
   if (parsed.data.approved) {
     if (analysis.kind === "discovery") {
-      await supabase.from("projects").update({ phase: "Discovery approved" }).eq("id", projectId).eq("owner_id", user.id);
+      await supabase.from("projects").update({ phase: "Discovery approved", status: "planning" }).eq("id", projectId).eq("owner_id", user.id);
     } else if (analysis.kind === "architecture") {
       const content = analysis.content as { recommendedStack?: Array<{ choice: string }> };
       await supabase.from("projects").update({
         phase: "Architecture approved",
+        status: "planning",
         stack: (content.recommendedStack ?? []).map((item) => item.choice).slice(0, 12),
       }).eq("id", projectId).eq("owner_id", user.id);
     }

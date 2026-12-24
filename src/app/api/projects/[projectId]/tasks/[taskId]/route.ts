@@ -42,15 +42,36 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   if (update.status === "blocked" && !update.blocker?.trim()) return NextResponse.json({ error: "Add a short reason before marking this task as blocked." }, { status: 400 });
   if (update.status && update.status !== "blocked" && update.blocker === undefined) update.blocker = "";
 
+  let readyDescendantsToReset: string[] = [];
+  if (update.status && update.status !== "completed") {
+    const { data: allDependencies, error: graphError } = await supabase.from("project_task_dependencies")
+      .select("task_id, depends_on_task_id").eq("owner_id", user.id);
+    if (graphError) return NextResponse.json({ error: "Could not verify downstream task dependencies." }, { status: 500 });
+    const descendantIds = getDescendantTaskIds(taskId, allDependencies ?? []);
+    if (descendantIds.length) {
+      const { data: descendants, error: descendantsError } = await supabase.from("project_tasks")
+        .select("id, status").eq("project_id", projectId).eq("owner_id", user.id).in("id", descendantIds);
+      if (descendantsError) return NextResponse.json({ error: "Could not verify downstream task progress." }, { status: 500 });
+      if ((descendants ?? []).some((item) => item.status === "in_progress" || item.status === "completed")) {
+        return NextResponse.json({ error: "A downstream task has already started or been completed. Reset downstream work before reopening or blocking this prerequisite." }, { status: 409 });
+      }
+      readyDescendantsToReset = (descendants ?? []).filter((item) => item.status === "ready").map((item) => item.id);
+    }
+  }
+
   const { data: saved, error: saveError } = await supabase.from("project_tasks").update(update)
     .eq("id", taskId).eq("project_id", projectId).eq("owner_id", user.id).select("*").single();
   if (saveError || !saved) return NextResponse.json({ error: "Could not save task progress." }, { status: 500 });
 
+  if (readyDescendantsToReset.length) await supabase.from("project_tasks").update({ status: "todo" }).in("id", readyDescendantsToReset);
+
   if (update.status === "completed") {
-    const { data: allTasks } = await supabase.from("project_tasks").select("id, status").eq("project_id", projectId).eq("owner_id", user.id);
+    const { data: allTasks, error: allTasksError } = await supabase.from("project_tasks").select("id, status").eq("project_id", projectId).eq("owner_id", user.id);
+    if (allTasksError) return NextResponse.json({ error: "Task saved, but dependent tasks could not be refreshed." }, { status: 500 });
     const taskIds = (allTasks ?? []).map((item) => item.id);
     if (taskIds.length) {
-      const { data: dependencies } = await supabase.from("project_task_dependencies").select("task_id, depends_on_task_id").in("task_id", taskIds);
+      const { data: dependencies, error: dependencyError } = await supabase.from("project_task_dependencies").select("task_id, depends_on_task_id").in("task_id", taskIds);
+      if (dependencyError) return NextResponse.json({ error: "Task saved, but dependent tasks could not be refreshed." }, { status: 500 });
       const depsByTask = new Map<string, string[]>();
       for (const dependency of dependencies ?? []) depsByTask.set(dependency.task_id, [...(depsByTask.get(dependency.task_id) ?? []), dependency.depends_on_task_id]);
       const completed = new Set((allTasks ?? []).filter((item) => item.status === "completed" || item.id === taskId).map((item) => item.id));
@@ -59,11 +80,16 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     }
   }
 
-  const { data: finalTasks } = await supabase.from("project_tasks").select("id, status, phase").eq("project_id", projectId).eq("owner_id", user.id);
+  const { data: finalTasks, error: finalTasksError } = await supabase.from("project_tasks").select("id, status, phase, position").eq("project_id", projectId).eq("owner_id", user.id).order("position");
+  if (finalTasksError) return NextResponse.json({ error: "Task saved, but project progress could not be recalculated." }, { status: 500 });
   const total = finalTasks?.length ?? 0;
   const completed = (finalTasks ?? []).filter((item) => item.status === "completed").length;
   const progress = total ? Math.round((completed / total) * 100) : 0;
-  await supabase.from("projects").update({ progress, phase: task.phase }).eq("id", projectId).eq("owner_id", user.id);
+  const activeTask = (finalTasks ?? []).find((item) => item.status !== "completed");
+  const phase = activeTask?.phase ?? (total ? "Completed" : "Project discovery");
+  const status = total > 0 && completed === total ? "completed" : (finalTasks ?? []).some((item) => item.status === "in_progress" || item.status === "completed") ? "building" : "planning";
+  const { error: projectUpdateError } = await supabase.from("projects").update({ progress, phase, status }).eq("id", projectId).eq("owner_id", user.id);
+  if (projectUpdateError) return NextResponse.json({ error: "Task saved, but project progress could not be updated." }, { status: 500 });
   await supabase.from("project_activity").insert({
     project_id: projectId,
     owner_id: user.id,
@@ -73,4 +99,18 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   });
 
   return NextResponse.json({ task: saved, progress, completedTasks: completed, totalTasks: total });
+}
+
+function getDescendantTaskIds(rootId: string, dependencies: Array<{ task_id: string; depends_on_task_id: string }>): string[] {
+  const dependentsByPrerequisite = new Map<string, string[]>();
+  for (const dependency of dependencies) dependentsByPrerequisite.set(dependency.depends_on_task_id, [...(dependentsByPrerequisite.get(dependency.depends_on_task_id) ?? []), dependency.task_id]);
+  const visited = new Set<string>();
+  const queue = [...(dependentsByPrerequisite.get(rootId) ?? [])];
+  while (queue.length) {
+    const id = queue.shift()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    queue.push(...(dependentsByPrerequisite.get(id) ?? []));
+  }
+  return [...visited];
 }
