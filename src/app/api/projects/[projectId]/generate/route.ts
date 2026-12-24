@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { generateProjectStage } from "@/lib/ai/generate";
-import { extractProjectSources } from "@/lib/project-sources";
+import { extractProjectSources, redactSensitiveText } from "@/lib/project-sources";
 import { roadmapSchema, type ArchitectureOutput, type DiscoveryOutput, type RoadmapOutput } from "@/lib/ai/schemas";
 
 export const runtime = "nodejs";
@@ -44,13 +44,14 @@ export async function POST(request: Request, { params }: RouteContext) {
   try {
     const sources = await extractProjectSources(supabase, user.id, projectId);
     const githubContext = project.github_url ? await fetchPublicReadme(project.github_url) : "";
-    const sourceContext = [sources.text, githubContext].filter(Boolean).join("\n\n").slice(0, 65_000);
+    const sourceContext = redactSensitiveText([sources.text, githubContext].filter(Boolean).join("\n\n")).slice(0, 65_000);
+    const safeProjectDescription = redactSensitiveText(project.description ?? "");
     const { data: requirements } = await supabase.from("requirements")
       .select("title, description, category, priority, acceptance_criteria")
       .eq("project_id", projectId).eq("owner_id", user.id).order("position");
 
     const generated = await generateProjectStage({
-      stage, projectName: project.name, projectDescription: project.description, sourceContext,
+      stage, projectName: project.name, projectDescription: safeProjectDescription, sourceContext,
       answers: stage === "architecture" ? { ...previousDiscovery?.answers, ...answers } : answers,
       requirements: requirements ?? [],
       discovery: previousDiscovery?.content as DiscoveryOutput | undefined,
