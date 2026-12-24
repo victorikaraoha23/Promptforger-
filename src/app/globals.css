@@ -249,3 +249,16 @@ h1, h2, h3, p { margin-top: 0; }
   .roadmap-tasks { display: none; }
   .roadmap-state-label { min-width: 65px; }
 }
+
+.dialog-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(8,7,13,.72); backdrop-filter: blur(9px); animation: dialog-fade .16s ease-out; }
+.dialog-content { position: fixed; z-index: 51; top: 50%; left: 50%; transform: translate(-50%,-50%); max-height: min(88vh, 720px); overflow-y: auto; outline: none; }
+.dialog-content:focus { outline: none; }
+.dialog-header { display: grid; gap: 8px; margin-bottom: 20px; }
+.dialog-title { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.04em; }
+.dialog-description { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.dialog-close { position: absolute; top: 16px; right: 16px; display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--muted); }
+.dialog-close:hover { color: var(--text); background: rgba(255,255,255,.04); }
+.pf-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 11px; font-weight: 700; transition: .18s ease; }
+.pf-button-sm { min-height: 32px; padding: 0 11px; }
+.pf-button-icon { width: 34px; height: 34px; padding: 0; }
+@keyframes dialog-fade { from { opacity: 0; } to { opacity: 1; } }
