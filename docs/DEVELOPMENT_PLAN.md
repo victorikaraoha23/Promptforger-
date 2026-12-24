@@ -7,9 +7,9 @@ Complete one phase at a time. Each phase has a written scope, acceptance criteri
 ## Phase 0 — Repository and engineering foundation
 - [x] Identify existing PromptForge repository.
 - [x] Inspect root contents and existing AGENTS.md.
-- [ ] Add canonical product and engineering documentation.
+- [x] Add canonical product and engineering documentation.
 - [ ] Confirm default branch and repository settings.
-- [ ] Establish CI and application scaffold in the next implementation step.
+- [ ] Establish CI and complete application scaffold verification.
 **Gate:** repository instructions and product docs are consistent; app scaffold builds and baseline CI passes.
 
 ## Phase 1 — Product specification and UX
