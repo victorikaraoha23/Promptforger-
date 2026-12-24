@@ -1,38 +1,45 @@
 # PromptForge
 
-PromptForge turns software ideas and existing project context into structured, ordered development plans and atomic coding prompts for AI coding tools.
+PromptForge turns software ideas and existing project context into structured, ordered development plans and atomic coding prompts for AI coding tools such as Cursor, Claude Code, and GitHub Copilot.
 
 ## Product boundary
 
 The initial product is a planning and workflow control layer for AI-assisted software development. It does not execute code in a user's repository or claim tests passed without evidence.
 
-## Core workflow
+## Current build status
 
-1. Submit an idea, repository overview, README, specification, or source documents.
-2. Analyze requirements and identify missing decisions.
-3. Clarify requirements with the user.
-4. Recommend architecture and technology choices.
-5. Obtain explicit architecture approval.
-6. Generate a dependency-aware development roadmap.
-7. Generate atomic coding prompts with acceptance criteria and verification instructions.
-8. Track implementation status, blockers, and user-provided test evidence.
-9. Resume work with preserved project context.
+The repository now contains the initial Next.js application shell and a responsive, interactive workspace dashboard prototype. The dashboard currently uses illustrative local data; authentication, database persistence, AI analysis, source ingestion, and real project workflows are not implemented yet.
 
-## Repository status
+## Run locally
 
-This repository currently contains engineering-agent guidance and the initial product documentation. Application code has not yet been scaffolded.
+Requirements: Node.js 22 or newer and npm.
 
-## Planned stack
+```bash
+npm ci
+npm run dev
+```
 
-- Next.js and TypeScript
-- Tailwind CSS and shadcn/ui
-- Supabase PostgreSQL, Auth, and private Storage
-- Vercel AI SDK behind a provider abstraction
-- Zod for validation
-- Vitest and Playwright
-- Vercel deployment
+Open http://localhost:3000.
 
-These are proposed choices pending the architecture phase; verify current versions and integration details before implementation.
+Quality checks:
+
+```bash
+npm run lint
+npm run typecheck
+npm run build
+# or
+npm run check
+```
+
+## Initial stack
+
+- Next.js App Router + React + TypeScript
+- Tailwind CSS 4
+- shadcn/ui-compatible component configuration and Radix UI primitives
+- Lucide icons
+- ESLint
+
+Supabase, AI orchestration, storage, billing, and production hosting are planned but not connected. Vercel is the leading hosting option because this is a Next.js application, but the deployment target has not been configured or selected.
 
 ## Documentation
 
