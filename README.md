@@ -4,11 +4,21 @@ PromptForge turns software ideas and existing project context into structured, o
 
 ## Product boundary
 
-The initial product is a planning and workflow control layer for AI-assisted software development. It does not execute code in a user's repository or claim tests passed without evidence.
+PromptForge is a planning and workflow control layer for AI-assisted software development. It does not execute code in a user's repository or claim tests passed without user-provided evidence.
 
-## Current build status
+## MVP capabilities
 
-The repository now contains the initial Next.js application shell and a responsive, interactive workspace dashboard prototype. The dashboard currently uses illustrative local data; authentication, database persistence, AI analysis, source ingestion, and real project workflows are not implemented yet.
+- Email/password authentication and private, user-owned workspaces.
+- Project creation, editing, archiving, restoration, and permanent deletion.
+- Private source uploads and removal, with PDF, DOCX, Markdown, text, JSON, YAML, source-code text, and PNG/JPEG/WebP support.
+- Public GitHub README import. Private GitHub repository access is not included.
+- AI discovery briefs with users, workflows, suggested requirements, assumptions, risks, and clarification questions.
+- Versioned architecture proposals covering stack, components, data, integrations, security, and trade-offs.
+- Dependency-aware implementation roadmaps, atomic tasks, acceptance criteria, verification instructions, and copyable coding prompts.
+- Task status, blockers, notes, user-reported verification evidence, calculated progress, and project activity history.
+- Explicit approval gates. Architecture is tied to the discovery version it was generated from; planning versions lock after roadmap tasks exist so task history stays consistent.
+
+AI outputs are drafts until reviewed and approved. PromptForge never represents an AI-generated plan as completed implementation.
 
 ## Run locally
 
@@ -19,27 +29,65 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000.
+Copy `.env.example` to `.env.local` and provide:
 
-Quality checks:
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- `AI_GATEWAY_API_KEY` for local AI generation
+- Optional `AI_GATEWAY_MODEL` (defaults to `google/gemini-2.5-flash-lite`)
+
+Vercel-hosted AI requests use Vercel OIDC with AI Gateway; local development uses the API key. Open http://localhost:3000.
+
+### Supabase Auth redirects
+
+In Supabase Dashboard → Authentication → URL Configuration, set the Site URL to:
+
+`https://promptforger-victorikaraoha23-9911s-projects.vercel.app`
+
+Add these redirect URLs (and replace the host if a custom domain is connected):
+
+- `https://promptforger-victorikaraoha23-9911s-projects.vercel.app/auth/callback`
+- `https://promptforger-git-main-victorikaraoha23-9911s-projects.vercel.app/auth/callback`
+- `https://*-victorikaraoha23-9911s-projects.vercel.app/auth/callback`
+- `http://localhost:3000/auth/callback`
+
+Email/password sign-up uses email confirmation when confirmation is enabled in Supabase Auth.
+
+## Data and security
+
+Supabase migrations live in `supabase/migrations/`. Apply pending migrations to the linked project before deploying the matching application version.
+
+Application tables:
+
+- `projects`: user-owned project workspaces.
+- `requirements`: project-scoped requirements with category, priority, review state, and acceptance criteria.
+- `project_files`: private source-file metadata, extracted text, and processing state.
+- `project_analyses`: versioned discovery, architecture, and roadmap outputs, approval state, model, token usage, and upstream source version.
+- `project_tasks`: implementation tasks, prompts, acceptance criteria, verification instructions, blockers, notes, and evidence.
+- `project_task_dependencies`: task prerequisites.
+- `project_activity`: project event history.
+- `project_generation_locks`: short-lived per-project operation locks shared by generation, approvals, uploads, and project lifecycle operations.
+- `generation_usage_reservations`: user-level rolling 24-hour generation reservations that survive project deletion.
+- `project-assets`: private Storage bucket; objects are stored under `<user-id>/<project-id>/...`.
+
+Row Level Security is enabled on all application tables and Storage policies scope objects to the signed-in user's folder. Server routes verify the authenticated user and project ownership. Workflow RPCs use SECURITY INVOKER and rely on ownership-scoped RLS policies; task dependency validation and status updates execute atomically under a project-row lock.
+
+Upload limits: 25 MB per file, 60 MB total source-processing per generation request, and 5 MB per image sent for AI analysis. AI planning is limited to 20 reserved generation attempts per user per rolling 24-hour period. Reservations are atomic and are not reset by deleting a project. Common private-key, token, and credential patterns are redacted across the complete text prompt—including project briefs, extracted sources, requirements, and clarification answers—before model submission. Image contents are not redacted; do not upload credentials, private keys, or customer data. Source text and images are sent to the configured AI Gateway model when you request generation.
+
+Vercel production, preview, and development environments have `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `AI_GATEWAY_MODEL` configured. The default model is the low-cost `google/gemini-2.5-flash-lite`.
+
+## Quality checks
 
 ```bash
 npm run lint
 npm run typecheck
 npm run build
-# or
+npm run test:e2e
+# or run the local quality gate
 npm run check
 ```
 
-## Initial stack
-
-- Next.js App Router + React + TypeScript
-- Tailwind CSS 4
-- shadcn/ui-compatible component configuration and Radix UI primitives
-- Lucide icons
-- ESLint
-
-Supabase, AI orchestration, storage, billing, and production hosting are planned but not connected. Vercel is the leading hosting option because this is a Next.js application, but the deployment target has not been configured or selected.
+GitHub Actions runs lint, type-check, production build, and Playwright Chromium smoke/security tests on pull requests and pushes to `main`. Playwright reports, traces, and failure screenshots are uploaded as workflow artifacts.
 
 ## Documentation
 
