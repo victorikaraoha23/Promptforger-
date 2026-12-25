@@ -24,3 +24,7 @@ Once application scaffold exists, CI should run:
 6. End-to-end tests in an appropriately provisioned environment.
 
 Do not claim CI is configured until a workflow exists and has run successfully.
+
+## Authenticated browser workflow
+
+The authenticated Playwright workflow uses a dedicated Supabase test account. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as GitHub Actions repository variables, and set `E2E_TEST_EMAIL` and `E2E_TEST_PASSWORD` as repository secrets, to enable it in CI. The test account must be a dedicated, confirmed account—not a personal account. The test creates and deletes a uniquely named project, so it should run only against a non-production test project where possible. When the project configuration or credentials are absent, Playwright reports the authenticated test as skipped while the public and unauthenticated security suite continues to run.
