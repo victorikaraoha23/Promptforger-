@@ -100,4 +100,19 @@ Complete one phase at a time. Each phase has a written scope, acceptance criteri
 
 ## Current status
 
-The repository foundation, editorial public landing page, and initial dashboard preview are in place. The project intake UI now supports selecting a source type, entering project details, choosing local files in the browser, reviewing the intake, and creating a local in-memory preview project. This is not a backend upload or AI analysis workflow: selected files are not transmitted or persisted, GitHub repositories are not fetched, and project state is lost on refresh. Phase 1 still requires review of the public landing page and remaining MVP screens. No application feature should be reported as production-ready until code and tests prove it.
+The MVP implementation is now integrated into main. The application has a working Next.js/Supabase foundation, authenticated project workspaces, project lifecycle controls, private source uploads and extraction, public GitHub README context, structured AI discovery and architecture generation, approval gates, dependency-aware roadmap generation, task progress tracking, individual coding-prompt copy, and project activity history.
+
+The Prompt Studio now also exports the complete implementation plan as a portable Markdown document, including discovery context, architecture decisions, phases, task dependencies, acceptance criteria, verification instructions, and individual coding prompts. Export generation has deterministic unit coverage.
+
+Verified locally on the current build branch:
+- npm run check — lint, TypeScript, unit tests, and production build pass.
+- npm run test:e2e — all six existing Chromium smoke/security tests pass.
+
+Remaining work is not another scaffold. Priorities are:
+1. Add authenticated end-to-end coverage for the real create → ingest → discovery → approval → architecture → roadmap → task → export journey.
+2. Add deterministic prompt-quality checks and representative AI evaluation fixtures.
+3. Add continuity features that detect stale planning artifacts after source/requirement changes and provide a reliable resume summary.
+4. Complete production deployment verification against the final main commit and document operational recovery.
+5. Evaluate billing only after usage and retention data justify a paid plan.
+
+The current six Playwright tests are unauthenticated smoke/security checks; they do not yet prove the full authenticated planning workflow. AI calls still require a correctly configured AI Gateway environment and are not exercised by the browser smoke suite.
