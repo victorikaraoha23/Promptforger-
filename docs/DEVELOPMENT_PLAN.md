@@ -105,7 +105,7 @@ The MVP implementation is now integrated into main. The application has a workin
 The Prompt Studio exports the complete implementation plan as a portable Markdown document, including discovery context, architecture decisions, phases, task dependencies, acceptance criteria, verification instructions, and individual coding prompts. Roadmap task prompts are also wrapped in a deterministic execution contract containing project context, approved technical direction, prerequisites, scope boundaries, acceptance criteria, verification instructions, and stop/report conditions. Both workflows have deterministic unit coverage. Prompt Studio can also copy a redacted project handoff summary with current progress, eligible next tasks, blockers, active notes/evidence, and recent activity.
 
 Verified locally on the current build branch:
-- npm run check — lint, TypeScript, six unit tests, and production build pass.
+- npm run check — lint, TypeScript, nine unit tests, and production build pass.
 - npm run test:e2e — all six existing Chromium smoke/security tests pass.
 
 Remaining work is not another scaffold. Priorities are:
@@ -116,3 +116,5 @@ Remaining work is not another scaffold. Priorities are:
 5. Evaluate billing only after usage and retention data justify a paid plan.
 
 The current six Playwright tests are unauthenticated smoke/security checks; they do not yet prove the full authenticated planning workflow. AI calls still require a correctly configured AI Gateway environment and are not exercised by the browser smoke suite.
+
+Backend reliability work has started: planning generation now commits the analysis, roadmap tasks, dependency edges, project phase, and activity event through one SECURITY INVOKER Postgres function. A failure rolls the entire commit back. The database rechecks ownership, active operation lock, approval/version gates, duplicate task keys, invalid dependencies, and dependency cycles. The migration also adds the six foreign-key indexes flagged by Supabase. Before more feature work, reconcile migration history, harden source/requirement mutation invalidation, and add authenticated database integration tests.
