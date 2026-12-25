@@ -66,11 +66,13 @@ Application tables:
 - `project_tasks`: implementation tasks, prompts, acceptance criteria, verification instructions, blockers, notes, and evidence.
 - `project_task_dependencies`: task prerequisites.
 - `project_activity`: project event history.
+- `project_generation_locks`: short-lived per-project operation locks shared by generation, approvals, uploads, and project lifecycle operations.
+- `generation_usage_reservations`: user-level rolling 24-hour generation reservations that survive project deletion.
 - `project-assets`: private Storage bucket; objects are stored under `<user-id>/<project-id>/...`.
 
-Row Level Security is enabled on all application tables and Storage policies scope objects to the signed-in user's folder. Server routes verify the authenticated user and project ownership.
+Row Level Security is enabled on all application tables and Storage policies scope objects to the signed-in user's folder. Server routes verify the authenticated user and project ownership. Workflow RPCs use SECURITY INVOKER and rely on ownership-scoped RLS policies; task dependency validation and status updates execute atomically under a project-row lock.
 
-Upload limits: 25 MB per file, 60 MB total source-processing per generation request, and 5 MB per image sent for AI analysis. AI planning is limited to 20 successful generations per user per rolling 24-hour period. Common private-key, token, and credential patterns are redacted from extracted text before model submission. Image contents are not redacted; do not upload credentials, private keys, or customer data. Source text and images are sent to the configured AI Gateway model when you request generation.
+Upload limits: 25 MB per file, 60 MB total source-processing per generation request, and 5 MB per image sent for AI analysis. AI planning is limited to 20 reserved generation attempts per user per rolling 24-hour period. Reservations are atomic and are not reset by deleting a project. Common private-key, token, and credential patterns are redacted across the complete text prompt—including project briefs, extracted sources, requirements, and clarification answers—before model submission. Image contents are not redacted; do not upload credentials, private keys, or customer data. Source text and images are sent to the configured AI Gateway model when you request generation.
 
 Vercel production, preview, and development environments have `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `AI_GATEWAY_MODEL` configured. The default model is the low-cost `google/gemini-2.5-flash-lite`.
 

@@ -17,6 +17,11 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   if (!parsed.success || Object.keys(parsed.data).length === 0) return NextResponse.json({ error: "No valid project changes were supplied." }, { status: 400 });
 
   const { projectId } = await params;
+  const { data: lockAcquired, error: lockError } = await supabase.rpc("acquire_project_generation_lock", { p_project_id: projectId });
+  if (lockError) return NextResponse.json({ error: "Project updates are temporarily unavailable. Apply the latest database migration and retry." }, { status: 503 });
+  if (!lockAcquired) return NextResponse.json({ error: "This project is busy with another operation. Retry shortly." }, { status: 409 });
+
+  try {
   const update: { name?: string; description?: string; archived_at?: string | null; status?: string } = {};
   if (parsed.data.name !== undefined) update.name = parsed.data.name;
   if (parsed.data.description !== undefined) update.description = parsed.data.description;
@@ -38,6 +43,9 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     details: { name: project.name },
   });
   return NextResponse.json({ project });
+  } finally {
+    await supabase.rpc("release_project_generation_lock", { p_project_id: projectId });
+  }
 }
 
 export async function DELETE(_request: Request, { params }: RouteContext) {
@@ -46,20 +54,41 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
   if (authError || !user) return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
 
   const { projectId } = await params;
-  const { data: project } = await supabase.from("projects").select("id").eq("id", projectId).eq("owner_id", user.id).single();
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const { data: lockAcquired, error: lockError } = await supabase.rpc("acquire_project_generation_lock", { p_project_id: projectId });
+  if (lockError) return NextResponse.json({ error: "Project deletion is temporarily unavailable. Apply the latest database migration and retry." }, { status: 503 });
+  if (!lockAcquired) return NextResponse.json({ error: "This project is busy with another operation. Retry deletion shortly." }, { status: 409 });
 
-  const { data: files, error: filesError } = await supabase.from("project_files")
-    .select("storage_path").eq("project_id", projectId).eq("owner_id", user.id);
-  if (filesError) return NextResponse.json({ error: "Could not prepare project file cleanup." }, { status: 500 });
+  try {
+    const { data: project, error: projectError } = await supabase.from("projects")
+      .select("id, archived_at").eq("id", projectId).eq("owner_id", user.id).single();
+    if (projectError || !project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
 
-  const paths = (files ?? []).map((file) => file.storage_path);
-  for (let index = 0; index < paths.length; index += 100) {
-    const { error } = await supabase.storage.from("project-assets").remove(paths.slice(index, index + 100));
-    if (error) return NextResponse.json({ error: "Project files could not be removed. The project was kept." }, { status: 502 });
+    // Archive first while holding the project lock. Uploads and planning cannot start
+    // while storage cleanup runs, and the folder scan catches objects without rows.
+    const { error: archiveError } = await supabase.from("projects").update({ archived_at: new Date().toISOString(), status: "archived" })
+      .eq("id", projectId).eq("owner_id", user.id);
+    if (archiveError) return NextResponse.json({ error: "Project could not be prepared for deletion." }, { status: 500 });
+
+    const folder = user.id + "/" + projectId;
+    const paths: string[] = [];
+    for (let offset = 0; ; offset += 100) {
+      const { data: objects, error: listError } = await supabase.storage.from("project-assets").list(folder, { limit: 100, offset });
+      if (listError) return NextResponse.json({ error: "Could not list every project file. The project was kept archived; restore it after resolving storage access." }, { status: 502 });
+      for (const object of objects ?? []) {
+        if (object.name && object.name !== ".emptyFolderPlaceholder") paths.push(folder + "/" + object.name);
+      }
+      if (!objects || objects.length < 100) break;
+    }
+
+    for (let index = 0; index < paths.length; index += 100) {
+      const { error: storageError } = await supabase.storage.from("project-assets").remove(paths.slice(index, index + 100));
+      if (storageError) return NextResponse.json({ error: "Project files could not be removed. The project was kept archived; restore it after resolving storage access." }, { status: 502 });
+    }
+
+    const { error: deleteError } = await supabase.from("projects").delete().eq("id", projectId).eq("owner_id", user.id);
+    if (deleteError) return NextResponse.json({ error: "Project data could not be deleted after file cleanup." }, { status: 500 });
+    return NextResponse.json({ deleted: true });
+  } finally {
+    await supabase.rpc("release_project_generation_lock", { p_project_id: projectId });
   }
-
-  const { error: deleteError } = await supabase.from("projects").delete().eq("id", projectId).eq("owner_id", user.id);
-  if (deleteError) return NextResponse.json({ error: "Project data could not be deleted." }, { status: 500 });
-  return NextResponse.json({ deleted: true });
 }

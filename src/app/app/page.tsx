@@ -68,23 +68,37 @@ const PROJECT_FILE_TYPES: Record<string, string> = {
 };
 
 async function uploadProjectFile(supabase: ReturnType<typeof createClient>, userId: string, projectId: string, file: File): Promise<string | null> {
-  if (file.size > MAX_PROJECT_FILE_SIZE) return "File exceeds the 25 MB limit.";
+  if (file.size <= 0 || file.size > MAX_PROJECT_FILE_SIZE) return "File must be between 1 byte and 25 MB.";
   const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
   const contentType = PROJECT_FILE_TYPES[extension];
   if (!contentType) return "This file type is not supported.";
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-120);
-  const path = `${userId}/${projectId}/${crypto.randomUUID()}-${safeName}`;
-  const { error: uploadError } = await supabase.storage.from("project-assets").upload(path, file, { upsert: false, contentType });
-  if (uploadError) return uploadError.message;
-  const { error: recordError } = await supabase.from("project_files").insert({
-    project_id: projectId, owner_id: userId, storage_path: path, file_name: file.name,
-    mime_type: contentType, size_bytes: file.size,
-  });
-  if (recordError) {
-    await supabase.storage.from("project-assets").remove([path]);
-    return recordError.message;
+
+  const { data: lockAcquired, error: lockError } = await supabase.rpc("acquire_project_generation_lock", { p_project_id: projectId });
+  if (lockError) return "File uploads are temporarily unavailable. Apply the latest database migration and retry.";
+  if (!lockAcquired) return "This project is busy with another operation. Retry the upload shortly.";
+
+  try {
+    const { data: project, error: projectError } = await supabase.from("projects").select("id, archived_at")
+      .eq("id", projectId).eq("owner_id", userId).single();
+    if (projectError || !project) return "Project not found.";
+    if (project.archived_at) return "Restore this project before adding source files.";
+
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-120);
+    const path = userId + "/" + projectId + "/" + crypto.randomUUID() + "-" + safeName;
+    const { error: uploadError } = await supabase.storage.from("project-assets").upload(path, file, { upsert: false, contentType });
+    if (uploadError) return uploadError.message;
+    const { error: recordError } = await supabase.from("project_files").insert({
+      project_id: projectId, owner_id: userId, storage_path: path, file_name: file.name,
+      mime_type: contentType, size_bytes: file.size,
+    });
+    if (recordError) {
+      await supabase.storage.from("project-assets").remove([path]);
+      return recordError.message;
+    }
+    return null;
+  } finally {
+    await supabase.rpc("release_project_generation_lock", { p_project_id: projectId });
   }
-  return null;
 }
 
 export default function WorkspacePage() {
@@ -115,8 +129,7 @@ export default function WorkspacePage() {
   const [requirementProjectId, setRequirementProjectId] = useState<string | null>(null);
   const [savingRequirement, setSavingRequirement] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
-  const [failedUploads, setFailedUploads] = useState<Array<{ file: File; error: string }>>([]);
-  const [failedUploadProjectId, setFailedUploadProjectId] = useState<string | null>(null);
+  const [failedUploadsByProject, setFailedUploadsByProject] = useState<Record<string, Array<{ file: File; error: string }>>>({});
   const [retryingUploads, setRetryingUploads] = useState(false);
   const [uploadingAdditionalFiles, setUploadingAdditionalFiles] = useState(false);
   const [projectEditOpen, setProjectEditOpen] = useState(false);
@@ -228,7 +241,7 @@ export default function WorkspacePage() {
       setActiveProject(data.id);
       setProjectName(""); setProjectDescription(""); setGithubUrl(""); setSelectedFiles([]);
       setIntakeStep(1); setSourceType("idea"); setModalOpen(false); setActiveNav("Project detail");
-      setFailedUploads(failures); setFailedUploadProjectId(failures.length ? data.id : null);
+      setFailedUploadsByProject((current) => ({ ...current, [data.id]: failures }));
       void refreshOverview();
       notify(failures.length ? `Project created. ${uploaded} file(s) uploaded; ${failures.length} need attention and can be retried.` : uploaded ? "Project created and source files uploaded." : "Project workspace created.");
     } finally {
@@ -237,20 +250,21 @@ export default function WorkspacePage() {
   }
 
   async function retryFailedUploads() {
-    if (!currentProject || failedUploadProjectId !== currentProject.id || retryingUploads) return;
+    if (!currentProject || retryingUploads) return;
+    const projectFailures = failedUploadsByProject[currentProject.id] ?? [];
+    if (!projectFailures.length) return;
     setRetryingUploads(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { notify("Your session expired. Sign in again."); return; }
       const remaining: Array<{ file: File; error: string }> = [];
       let uploaded = 0;
-      for (const item of failedUploads) {
+      for (const item of projectFailures) {
         const error = await uploadProjectFile(supabase, user.id, currentProject.id, item.file);
         if (error) remaining.push({ file: item.file, error });
         else uploaded++;
       }
-      setFailedUploads(remaining);
-      if (!remaining.length) setFailedUploadProjectId(null);
+      setFailedUploadsByProject((current) => ({ ...current, [currentProject.id]: remaining }));
       const { data } = await supabase.from("project_files").select("id, storage_path, file_name, mime_type, size_bytes").eq("project_id", currentProject.id).order("created_at", { ascending: false });
       setProjectFilesByProject((current) => ({ ...current, [currentProject.id]: (data ?? []) as ProjectFile[] }));
       void refreshOverview();
@@ -280,8 +294,7 @@ export default function WorkspacePage() {
         if (error) failures.push({ file, error }); else uploaded++;
       }
       if (failures.length) {
-        setFailedUploads((current) => [...current, ...failures]);
-        setFailedUploadProjectId(currentProject.id);
+        setFailedUploadsByProject((current) => ({ ...current, [currentProject.id]: [...(current[currentProject.id] ?? []), ...failures] }));
       }
       if (uploaded) await supabase.from("project_activity").insert({ project_id: currentProject.id, owner_id: user.id, event_type: "source_files_uploaded", summary: `${uploaded} source file(s) uploaded`, details: { count: uploaded } });
       const { data } = await supabase.from("project_files").select("id, storage_path, file_name, mime_type, size_bytes").eq("project_id", currentProject.id).order("created_at", { ascending: false });
@@ -293,7 +306,7 @@ export default function WorkspacePage() {
 
   async function removeSourceFile(file: ProjectFile) {
     if (!currentProject || projectActionBusy) return;
-    if (!window.confirm(`Remove â${file.file_name}â from this project?`)) return;
+    if (!window.confirm(`Remove “${file.file_name}” from this project?`)) return;
     setProjectActionBusy(true);
     try {
       const response = await fetch(`/api/projects/${currentProject.id}/files/${file.id}`, { method: "DELETE" });
@@ -315,17 +328,23 @@ export default function WorkspacePage() {
     const ids = rows.filter((project) => !project.archived_at).map((project) => project.id);
     if (!ids.length) {
       setWorkspaceStats({ totalTasks: 0, completedTasks: 0, prompts: 0, requirements: 0 });
+      setRequirementsByProject({});
       setRecentActivity([]); setNextTasks([]); setStageStatus({}); return;
     }
     const [taskResult, activityResult, requirementResult, analysisResult] = await Promise.all([
       supabase.from("project_tasks").select("id, title, description, phase, status, prompt, project_id").in("project_id", ids),
       supabase.from("project_activity").select("id, summary, created_at, project_id").in("project_id", ids).order("created_at", { ascending: false }).limit(5),
-      supabase.from("requirements").select("id").in("project_id", ids),
+      supabase.from("requirements").select("*").in("project_id", ids),
       supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version").in("project_id", ids).order("version", { ascending: false }),
     ]);
     if (taskResult.error || activityResult.error || requirementResult.error || analysisResult.error) { notify("Some workspace overview metrics could not be refreshed."); return; }
     const tasks = taskResult.data ?? [];
     setWorkspaceStats({ totalTasks: tasks.length, completedTasks: tasks.filter((task) => task.status === "completed").length, prompts: tasks.filter((task) => Boolean(task.prompt)).length, requirements: requirementResult.data?.length ?? 0 });
+    const groupedRequirements: Record<string, Requirement[]> = {};
+    for (const row of requirementResult.data ?? []) {
+      (groupedRequirements[row.project_id] ??= []).push({ id: row.id, title: row.title, description: row.description ?? "", category: row.category, priority: row.priority, status: row.status, acceptanceCriteria: row.acceptance_criteria ?? "" });
+    }
+    setRequirementsByProject(groupedRequirements);
     setNextTasks(tasks.filter((task) => task.status !== "completed").slice(0, 3) as Array<{ id: string; title: string; description: string; phase: string; status: string; project_id: string }>);
     setRecentActivity((activityResult.data ?? []) as Array<{ id: string; summary: string; created_at: string; project_id: string }>);
     const stages: Record<string, boolean> = {};
@@ -359,7 +378,7 @@ export default function WorkspacePage() {
   }
 
   async function archiveProject() {
-    if (!currentProject || projectActionBusy || !window.confirm(`Archive â${currentProject.name}â? You can restore it later.`)) return;
+    if (!currentProject || projectActionBusy || !window.confirm(`Archive “${currentProject.name}”? You can restore it later.`)) return;
     setProjectActionBusy(true);
     try {
       const response = await fetch(`/api/projects/${currentProject.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: true }) });
@@ -387,7 +406,7 @@ export default function WorkspacePage() {
   }
 
   async function deleteProject() {
-    if (!currentProject || projectActionBusy || !window.confirm(`Permanently delete â${currentProject.name}â and its uploaded files? This cannot be undone.`)) return;
+    if (!currentProject || projectActionBusy || !window.confirm(`Permanently delete “${currentProject.name}” and its uploaded files? This cannot be undone.`)) return;
     setProjectActionBusy(true);
     try {
       const deletedId = currentProject.id;
@@ -397,7 +416,7 @@ export default function WorkspacePage() {
       const remaining = projects.filter((project) => project.id !== deletedId && !project.archived_at);
       setProjects((current) => current.filter((project) => project.id !== deletedId));
       setActiveProject(remaining[0]?.id ?? ""); setActiveNav("Projects"); void refreshOverview();
-      setFailedUploads([]); setFailedUploadProjectId(null); notify("Project and its uploaded files deleted.");
+      setFailedUploadsByProject((current) => { const next = { ...current }; delete next[deletedId]; return next; }); notify("Project and its uploaded files deleted.");
     } catch (error) { notify(error instanceof Error ? error.message : "Project could not be deleted."); }
     finally { setProjectActionBusy(false); }
   }
@@ -571,8 +590,8 @@ export default function WorkspacePage() {
           <button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={17} /></button>
           <div className="breadcrumb"><span>Workspace</span><ChevronRight size={13} /><strong>{activeNav}</strong></div>
           <div className="top-actions">
-            <button className="search-trigger" onClick={() => notify("Search is coming soon.")}><Search size={14} /><span>Search anything</span><span className="keycap">â K</span></button>
-            <button className="icon-action" aria-label="Notifications" onClick={() => notify("Youâre all caught up.")}><Bell size={15} /></button>
+            <button className="search-trigger" onClick={() => notify("Search is coming soon.")}><Search size={14} /><span>Search anything</span><span className="keycap">⌘ K</span></button>
+            <button className="icon-action" aria-label="Notifications" onClick={() => notify("You’re all caught up.")}><Bell size={15} /></button>
             <button className="icon-action" aria-label="Help" onClick={() => notify("Help center is coming soon.")}><CircleHelp size={15} /></button>
           </div>
         </header>
@@ -603,7 +622,7 @@ export default function WorkspacePage() {
                     {projects.filter((project) => !project.archived_at).slice(0, 4).map((project, index) => (
                       <button className="project-row" key={project.id} onClick={() => { selectProject(project.id); setActiveNav("Project detail"); }}>
                         <span className="project-icon">{index === 0 ? <FileText size={17} /> : index === 1 ? <Layers3 size={17} /> : <Compass size={17} />}</span>
-                        <span className="project-info"><strong>{project.name}</strong><small>{project.phase} Â· {project.updated}</small></span>
+                        <span className="project-info"><strong>{project.name}</strong><small>{project.phase} · {project.updated}</small></span>
                         <span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span>
                         <span className="status">{project.progress === 100 ? "Complete" : project.progress > 0 ? "In progress" : "Not started"}</span>
                         <ChevronRight size={15} color="var(--subtle)" />
@@ -617,7 +636,7 @@ export default function WorkspacePage() {
                   <div className="panel">
                     <div className="panel-head"><div><h2>Recent activity</h2><p>A little progress adds up.</p></div><button className="icon-action" aria-label="More activity" onClick={() => setActiveNav("Activity")}><MoreHorizontal size={15} /></button></div>
                     <div className="activity-list">
-                      {recentActivity.map((item) => <div className="activity-item" key={item.id}><span className="activity-marker"><Activity size={13} /></span><span className="activity-copy"><strong>{item.summary}</strong><small>{projects.find((project) => project.id === item.project_id)?.name ?? "Project"} Â· {new Date(item.created_at).toLocaleString()}</small></span></div>)}
+                      {recentActivity.map((item) => <div className="activity-item" key={item.id}><span className="activity-marker"><Activity size={13} /></span><span className="activity-copy"><strong>{item.summary}</strong><small>{projects.find((project) => project.id === item.project_id)?.name ?? "Project"} · {new Date(item.created_at).toLocaleString()}</small></span></div>)}
                       {!recentActivity.length ? <div className="empty-note">Project decisions and progress will appear here.</div> : null}
                     </div>
                   </div>
@@ -656,7 +675,7 @@ export default function WorkspacePage() {
               <WorkflowPanel project={currentProject ?? null} section="Requirements" onNotify={notify} onNavigate={setActiveNav} onWorkspaceChanged={refreshOverview} />
               <div className="requirements-overview">
                 <div>
-                  <span className="detail-kicker">PROJECT / {String(currentProject?.id ?? 0).padStart(3, "0")} Â· REQUIREMENTS REGISTER</span>
+                  <span className="detail-kicker">PROJECT / {String(currentProject?.id ?? 0).padStart(3, "0")} · REQUIREMENTS REGISTER</span>
                   <h2>{currentProject?.name ?? "Select a project"}</h2>
                   <p>Keep product intent specific, testable and separate from assumptions.</p>
                 </div>
@@ -676,7 +695,7 @@ export default function WorkspacePage() {
                 <form className="requirement-editor" onSubmit={(event) => { event.preventDefault(); saveRequirement(); }}>
                   <div className="requirement-editor-heading">
                     <div><span className="detail-kicker">{editingRequirementId === null ? "NEW RECORD" : "EDIT RECORD"}</span><h3>{editingRequirementId === null ? "Add a requirement" : "Update requirement"}</h3></div>
-                    <button type="button" className="editor-close" onClick={() => { setRequirementFormOpen(false); setRequirementProjectId(null); }} aria-label="Close editor">Ã</button>
+                    <button type="button" className="editor-close" onClick={() => { setRequirementFormOpen(false); setRequirementProjectId(null); }} aria-label="Close editor">×</button>
                   </div>
                   <div className="requirement-form-grid">
                     <label className="requirement-field requirement-field-wide">Title<input autoFocus required maxLength={140} value={requirementDraft.title} onChange={(event) => setRequirementDraft((draft) => ({ ...draft, title: event.target.value }))} placeholder="A user can reset their password" /></label>
@@ -686,7 +705,7 @@ export default function WorkspacePage() {
                     <label className="requirement-field requirement-field-wide">Description<textarea required rows={3} maxLength={1200} value={requirementDraft.description} onChange={(event) => setRequirementDraft((draft) => ({ ...draft, description: event.target.value }))} placeholder="Describe the expected outcome and who needs it." /></label>
                     <label className="requirement-field requirement-field-wide">Acceptance criteria<textarea rows={3} maxLength={1600} value={requirementDraft.acceptanceCriteria} onChange={(event) => setRequirementDraft((draft) => ({ ...draft, acceptanceCriteria: event.target.value }))} placeholder="How will someone verify that this requirement is satisfied?" /></label>
                   </div>
-                  <div className="requirement-editor-actions"><button type="button" className="secondary-btn" onClick={() => { setRequirementFormOpen(false); setRequirementProjectId(null); }}>Cancel</button><button type="submit" className="primary-btn" disabled={savingRequirement}>{savingRequirement ? "Savingâ¦" : editingRequirementId === null ? "Save requirement" : "Save changes"}</button></div>
+                  <div className="requirement-editor-actions"><button type="button" className="secondary-btn" onClick={() => { setRequirementFormOpen(false); setRequirementProjectId(null); }}>Cancel</button><button type="submit" className="primary-btn" disabled={savingRequirement}>{savingRequirement ? "Saving…" : editingRequirementId === null ? "Save requirement" : "Save changes"}</button></div>
                 </form>
               ) : null}
 
@@ -728,7 +747,7 @@ export default function WorkspacePage() {
                   <div>
                     <div className="eyebrow">PROJECT / {String(currentProject?.id ?? 0).padStart(3, "0")}</div>
                     <h2>{currentProject?.name ?? "Your project"}</h2>
-                    <p>{currentProject?.phase ?? "Project discovery"} <span>Â·</span> {currentProject?.updated ?? "No recent activity"}</p>
+                    <p>{currentProject?.phase ?? "Project discovery"} <span>·</span> {currentProject?.updated ?? "No recent activity"}</p>
                   </div>
                 </div>
                 <span className="status">{currentProject?.progress === 100 ? "Complete" : currentProject?.progress ? "In progress" : "Not started"}</span>
@@ -769,14 +788,14 @@ export default function WorkspacePage() {
                   <article className="detail-aside-card">
                     <span className="detail-kicker">SOURCE MATERIAL</span>
                     <h3>Project files</h3>
-                    <div className="source-file-actions"><label className="secondary-btn source-add-btn"><Plus size={12} /> {uploadingAdditionalFiles ? "Uploadingâ¦" : "Add source files"}<input type="file" multiple disabled={uploadingAdditionalFiles} accept=".md,.txt,.pdf,.docx,.json,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.png,.jpg,.jpeg,.webp" onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void addSourceFiles(files); }} /></label></div>
+                    <div className="source-file-actions"><label className="secondary-btn source-add-btn"><Plus size={12} /> {uploadingAdditionalFiles ? "Uploading…" : "Add source files"}<input type="file" multiple disabled={uploadingAdditionalFiles} accept=".md,.txt,.pdf,.docx,.json,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.png,.jpg,.jpeg,.webp" onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void addSourceFiles(files); }} /></label></div>
                     {currentProjectFiles.length ? <div className="project-file-list">{currentProjectFiles.map((file) => <div className="project-file-row" key={file.id}><button type="button" className="project-file-open" onClick={async () => { const { data, error } = await supabase.storage.from("project-assets").createSignedUrl(file.storage_path, 60); if (error || !data) notify(error?.message ?? "File could not be opened."); else window.open(data.signedUrl, "_blank", "noopener,noreferrer"); }}><FileText size={14} /><span>{file.file_name}</span><small>{(file.size_bytes / 1024).toFixed(0)} KB</small></button><button type="button" className="project-file-remove" aria-label={`Remove ${file.file_name}`} disabled={projectActionBusy} onClick={() => removeSourceFile(file)}><Trash2 size={12} /></button></div>)}</div> : <p className="detail-muted">No source files attached yet. Add a README or specification. Source contents are sent to AI Gateway for analysis; do not upload credentials or customer data.</p>}
                   </article>
-                  {failedUploadProjectId === currentProject?.id && failedUploads.length ? <article className="detail-aside-card upload-retry-card">
+                  {(failedUploadsByProject[currentProject?.id ?? ""] ?? []).length ? <article className="detail-aside-card upload-retry-card">
                     <span className="detail-kicker">UPLOAD ATTENTION</span>
-                    <h3>{failedUploads.length} file(s) need a retry</h3>
-                    <div className="upload-failure-list">{failedUploads.map((item) => <div key={`${item.file.name}-${item.file.size}`}><strong>{item.file.name}</strong><small>{item.error}</small></div>)}</div>
-                    <button type="button" className="primary-btn" disabled={retryingUploads} onClick={retryFailedUploads}>{retryingUploads ? "Retrying uploadsâ¦" : "Retry failed uploads"}</button>
+                    <h3>{(failedUploadsByProject[currentProject?.id ?? ""] ?? []).length} file(s) need a retry</h3>
+                    <div className="upload-failure-list">{(failedUploadsByProject[currentProject?.id ?? ""] ?? []).map((item) => <div key={`${item.file.name}-${item.file.size}`}><strong>{item.file.name}</strong><small>{item.error}</small></div>)}</div>
+                    <button type="button" className="primary-btn" disabled={retryingUploads} onClick={retryFailedUploads}>{retryingUploads ? "Retrying uploads…" : "Retry failed uploads"}</button>
                   </article> : null}
                   <article className="detail-aside-card detail-boundary-card">
                     <ShieldCheck size={18} />
@@ -815,14 +834,14 @@ export default function WorkspacePage() {
         <DialogContent className="modal project-edit-modal">
           <DialogHeader><span className="eyebrow" style={{ margin: 0 }}>PROJECT SETTINGS</span><DialogTitle>Edit project details</DialogTitle><DialogDescription>Update the name and brief used throughout this workspace.</DialogDescription></DialogHeader>
           <div className="intake-fields"><div><label htmlFor="edit-project-name">Project name</label><input id="edit-project-name" maxLength={100} value={projectEditDraft.name} onChange={(event) => setProjectEditDraft((current) => ({ ...current, name: event.target.value }))} /></div><div><label htmlFor="edit-project-description">Project brief</label><textarea id="edit-project-description" rows={5} maxLength={12000} value={projectEditDraft.description} onChange={(event) => setProjectEditDraft((current) => ({ ...current, description: event.target.value }))} /></div></div>
-          <div className="modal-actions"><Button variant="secondary" onClick={() => setProjectEditOpen(false)}>Cancel</Button><Button variant="primary" disabled={projectActionBusy || !projectEditDraft.name.trim()} onClick={saveProjectDetails}>{projectActionBusy ? "Savingâ¦" : "Save details"}</Button></div>
+          <div className="modal-actions"><Button variant="secondary" onClick={() => setProjectEditOpen(false)}>Cancel</Button><Button variant="primary" disabled={projectActionBusy || !projectEditDraft.name.trim()} onClick={saveProjectDetails}>{projectActionBusy ? "Saving…" : "Save details"}</Button></div>
         </DialogContent>
       </Dialog>
 
       <Dialog open={modalOpen} onOpenChange={(open) => { setModalOpen(open); if (!open) setIntakeStep(1); }}>
         <DialogContent className="modal intake-modal">
           <DialogHeader>
-            <span className="eyebrow" style={{ margin: 0 }}><Sparkles size={12} /> NEW PROJECT Â· STEP {intakeStep} OF 3</span>
+            <span className="eyebrow" style={{ margin: 0 }}><Sparkles size={12} /> NEW PROJECT · STEP {intakeStep} OF 3</span>
             <div className="intake-progress" aria-label={`Step ${intakeStep} of 3`}><span style={{ width: `${intakeStep / 3 * 100}%` }} /></div>
             <DialogTitle id="new-project-title">{intakeStep === 1 ? "Start with what you have." : intakeStep === 2 ? "Add your project context." : "Review your project intake."}</DialogTitle>
             <DialogDescription>{intakeStep === 1 ? "Choose the best starting point. You can add more context in the next step." : intakeStep === 2 ? "Give PromptForge enough context to understand what you want to build." : "Check the details before creating your project workspace."}</DialogDescription>
@@ -843,8 +862,8 @@ export default function WorkspacePage() {
             <div className="intake-fields">
               <div><label htmlFor="project-name">Project name</label><input id="project-name" autoFocus maxLength={80} placeholder="e.g. A marketplace for local makers" value={projectName} onChange={(event) => setProjectName(event.target.value)} /></div>
               {sourceType === "github" ? <div><label htmlFor="github-url">GitHub repository URL</label><input id="github-url" type="url" placeholder="https://github.com/owner/repository" value={githubUrl} onChange={(event) => setGithubUrl(event.target.value)} /><small className="field-hint">Public repository README files are imported for analysis. Private repository access is not enabled in this MVP.</small></div> : null}
-              {sourceType === "files" ? <div><label htmlFor="project-files">Select project documents</label><input id="project-files" type="file" multiple accept=".md,.txt,.pdf,.docx,.json,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.png,.jpg,.jpeg,.webp" onChange={(event) => setSelectedFiles(Array.from(event.target.files ?? []))} /><small className="field-hint">Files are stored privately and sent to AI Gateway when you generate a plan. Do not upload credentials, private keys or customer data. Maximum 25 MB per file.</small>{selectedFiles.length ? <div className="selected-files">{selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} Â· {(file.size / 1024).toFixed(0)} KB</span>)}</div> : null}</div> : null}
-              <div><label htmlFor="project-description">{sourceType === "readme" ? "Paste your README or specification" : "What are you building?"} <span className="optional-label">(optional)</span></label><textarea id="project-description" rows={5} maxLength={12000} placeholder={sourceType === "readme" ? "Paste your README, product requirements, or technical specificationâ¦" : "Describe the problem, intended users, and what the product should doâ¦"} value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /><small className="field-hint">{projectDescription.length.toLocaleString()} / 12,000 characters</small></div>
+              {sourceType === "files" ? <div><label htmlFor="project-files">Select project documents</label><input id="project-files" type="file" multiple accept=".md,.txt,.pdf,.docx,.json,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.png,.jpg,.jpeg,.webp" onChange={(event) => setSelectedFiles(Array.from(event.target.files ?? []))} /><small className="field-hint">Files are stored privately and sent to AI Gateway when you generate a plan. Do not upload credentials, private keys or customer data. Maximum 25 MB per file.</small>{selectedFiles.length ? <div className="selected-files">{selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024).toFixed(0)} KB</span>)}</div> : null}</div> : null}
+              <div><label htmlFor="project-description">{sourceType === "readme" ? "Paste your README or specification" : "What are you building?"} <span className="optional-label">(optional)</span></label><textarea id="project-description" rows={5} maxLength={12000} placeholder={sourceType === "readme" ? "Paste your README, product requirements, or technical specification…" : "Describe the problem, intended users, and what the product should do…"} value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /><small className="field-hint">{projectDescription.length.toLocaleString()} / 12,000 characters</small></div>
             </div>
           ) : null}
 
@@ -861,7 +880,7 @@ export default function WorkspacePage() {
 
           <div className="modal-actions intake-actions">
             {intakeStep > 1 ? <Button variant="secondary" onClick={() => setIntakeStep((step) => step - 1)}>Back</Button> : <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>}
-            {intakeStep < 3 ? <Button variant="primary" disabled={intakeStep === 2 && (!projectName.trim() || (sourceType === "github" && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(githubUrl.trim())))} onClick={() => setIntakeStep((step) => step + 1)}>Continue <ArrowRight size={13} /></Button> : <Button variant="primary" disabled={creatingProject} onClick={createProject}>{creatingProject ? "Creating workspaceâ¦" : "Create workspace"} <Check size={14} /></Button>}
+            {intakeStep < 3 ? <Button variant="primary" disabled={intakeStep === 2 && (!projectName.trim() || (sourceType === "github" && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(githubUrl.trim())))} onClick={() => setIntakeStep((step) => step + 1)}>Continue <ArrowRight size={13} /></Button> : <Button variant="primary" disabled={creatingProject} onClick={createProject}>{creatingProject ? "Creating workspace…" : "Create workspace"} <Check size={14} /></Button>}
           </div>
         </DialogContent>
       </Dialog>

@@ -101,7 +101,7 @@ export function WorkflowPanel({
     setActivity((data.activityResult.data ?? []) as ActivityItem[]);
     setRequirements((data.requirementResult.data ?? []) as Array<{ title: string }>);
     setDependencies(data.dependencyRows);
-    setTaskDrafts(Object.fromEntries(loadedTasks.map((task) => [task.id, {
+    setTaskDrafts((current) => Object.fromEntries(loadedTasks.map((task) => [task.id, current[task.id] ?? {
       blocker: task.blocker ?? "", notes: task.notes ?? "", evidence: task.evidence ?? "",
     }])));
     setAnswers(latest.discovery?.answers ?? {});
@@ -342,7 +342,7 @@ export function WorkflowPanel({
                 <button className="secondary-btn" disabled={Boolean(busy)} onClick={() => updateTask(task, { blocker: draft.blocker, notes: draft.notes, evidence: draft.evidence })}>Save work notes</button>
               </details>
             </div>
-            <div className="workflow-task-controls"><select aria-label={`Status for ${task.title}`} value={task.status} disabled={Boolean(busy)} onChange={(event) => updateTask(task, { status: event.target.value, blocker: draft.blocker })}>{statusOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select><small>{task.status === "completed" ? "User-reported complete" : task.status.replaceAll("_", " ")}</small></div>
+            <div className="workflow-task-controls"><select aria-label={`Status for ${task.title}`} value={task.status} disabled={Boolean(busy)} onChange={(event) => updateTask(task, { status: event.target.value, blocker: draft.blocker, notes: draft.notes, evidence: draft.evidence })}>{statusOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select><small>{task.status === "completed" ? "User-reported complete" : task.status.replaceAll("_", " ")}</small></div>
           </article>;
         })}</div> : <EmptyStage title="No tasks yet" body="Generate and approve an architecture, then create the implementation roadmap." actionLabel="Open planning" onAction={() => onNavigate("Planning")} />}
       </section>

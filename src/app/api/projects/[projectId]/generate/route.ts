@@ -25,6 +25,17 @@ export async function POST(request: Request, { params }: RouteContext) {
   if (projectError || !project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
   if (project.archived_at) return NextResponse.json({ error: "Restore this project before generating a plan." }, { status: 409 });
 
+  const { data: lockAcquired, error: lockError } = await supabase.rpc("acquire_project_generation_lock", { p_project_id: projectId });
+  if (lockError) return NextResponse.json({ error: "Project planning is temporarily unavailable. Apply the latest database migration and retry." }, { status: 503 });
+  if (!lockAcquired) return NextResponse.json({ error: "Another planning operation is already running for this project. Wait for it to finish, then retry." }, { status: 409 });
+
+  try {
+  const { data: lockedProject, error: lockedProjectError } = await supabase.from("projects")
+    .select("id, name, description, github_url, archived_at").eq("id", projectId).eq("owner_id", user.id).single();
+  if (lockedProjectError || !lockedProject) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  if (lockedProject.archived_at) return NextResponse.json({ error: "Restore this project before generating a plan." }, { status: 409 });
+  const projectForGeneration = lockedProject;
+
   const [discoveryResult, architectureResult, tasksResult] = await Promise.all([
     supabase.from("project_analyses").select("content, answers, approved_at, version").eq("project_id", projectId).eq("owner_id", user.id).eq("kind", "discovery").order("version", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("project_analyses").select("content, approved_at, version, source_version").eq("project_id", projectId).eq("owner_id", user.id).eq("kind", "architecture").order("version", { ascending: false }).limit(1).maybeSingle(),
@@ -39,24 +50,22 @@ export async function POST(request: Request, { params }: RouteContext) {
   if (existingTasks?.length && stage !== "roadmap") return NextResponse.json({ error: "Discovery and architecture are locked after roadmap generation so existing task history stays consistent." }, { status: 409 });
   if (stage === "roadmap" && existingTasks?.length) return NextResponse.json({ error: "A roadmap already exists for this project. Continue with its tasks instead of generating duplicates." }, { status: 409 });
 
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const { count: recentGenerations, error: usageError } = await supabase.from("project_analyses")
-    .select("id", { count: "exact", head: true }).eq("owner_id", user.id).gte("created_at", since);
-  if (usageError) return NextResponse.json({ error: "Could not verify your planning usage. Please retry." }, { status: 500 });
-  if ((recentGenerations ?? 0) >= 20) return NextResponse.json({ error: "Daily planning limit reached (20 generations). Try again tomorrow." }, { status: 429 });
-
   try {
     const sources = await extractProjectSources(supabase, user.id, projectId);
-    const githubContext = project.github_url ? await fetchPublicReadme(project.github_url) : "";
+    const githubContext = projectForGeneration.github_url ? await fetchPublicReadme(projectForGeneration.github_url) : "";
     const sourceContext = redactSensitiveText([sources.text, githubContext].filter(Boolean).join("\n\n")).slice(0, 65_000);
-    const safeProjectDescription = redactSensitiveText(project.description ?? "");
+    const safeProjectDescription = redactSensitiveText(projectForGeneration.description ?? "");
     const { data: requirements, error: requirementsError } = await supabase.from("requirements")
       .select("title, description, category, priority, acceptance_criteria")
       .eq("project_id", projectId).eq("owner_id", user.id).order("position");
     if (requirementsError) return NextResponse.json({ error: "Project requirements could not be loaded. Please retry." }, { status: 500 });
 
+    const { data: usageReserved, error: usageError } = await supabase.rpc("reserve_generation_usage");
+    if (usageError) return NextResponse.json({ error: "Could not reserve planning usage. Apply the latest database migration and retry." }, { status: 503 });
+    if (!usageReserved) return NextResponse.json({ error: "Daily planning limit reached (20 generations in 24 hours). Try again later." }, { status: 429 });
+
     const generated = await generateProjectStage({
-      stage, projectName: project.name, projectDescription: safeProjectDescription, sourceContext,
+      stage, projectName: projectForGeneration.name, projectDescription: safeProjectDescription, sourceContext,
       answers: stage === "architecture" ? { ...previousDiscovery?.answers, ...answers } : answers,
       requirements: requirements ?? [],
       discovery: previousDiscovery?.content as DiscoveryOutput | undefined,
@@ -103,6 +112,9 @@ export async function POST(request: Request, { params }: RouteContext) {
       ? message
       : "Planning could not be generated. Check your source files and AI Gateway configuration, then retry.";
     return NextResponse.json({ error: safeMessage }, { status: 502 });
+  }
+  } finally {
+    await supabase.rpc("release_project_generation_lock", { p_project_id: projectId });
   }
 }
 

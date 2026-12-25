@@ -1,4 +1,5 @@
 import { generateText, Output } from "ai";
+import { redactSensitiveText } from "@/lib/project-sources";
 import {
   architectureSchema, discoverySchema, roadmapSchema,
   type ArchitectureOutput, type DiscoveryOutput, type RoadmapOutput,
@@ -30,7 +31,7 @@ export async function generateProjectStage(input: {
     throw new Error("AI planning is not configured. Add AI_GATEWAY_API_KEY to your local environment.");
   }
 
-  const prompt = buildPrompt(input);
+  const prompt = redactSensitiveText(buildPrompt(input));
   const content = [
     { type: "text" as const, text: prompt },
     ...(input.imageParts ?? []).slice(0, 4).map((part) => ({ type: "image" as const, image: part.data, mediaType: part.mediaType })),
