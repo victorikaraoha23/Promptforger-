@@ -73,7 +73,7 @@ async function uploadProjectFile(supabase: ReturnType<typeof createClient>, user
   const contentType = PROJECT_FILE_TYPES[extension];
   if (!contentType) return "This file type is not supported.";
 
-  const { data: lockAcquired, error: lockError } = await supabase.rpc("acquire_project_generation_lock", { p_project_id: projectId });
+  const { data: lockAcquired, error: lockError } = await supabase.rpc("acquire_project_generation_lock", { p_project_id: projectId, p_operation: "upload" });
   if (lockError) return "File uploads are temporarily unavailable. Apply the latest database migration and retry.";
   if (!lockAcquired) return "This project is busy with another operation. Retry the upload shortly.";
 

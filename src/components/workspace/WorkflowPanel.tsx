@@ -211,8 +211,12 @@ export function WorkflowPanel({
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Task could not be updated.");
+      const savedTask = payload.task as Task | undefined;
       onNotify(update.status === "completed" ? "Completion recorded as user-reported." : "Task updated.");
       await refresh();
+      if (savedTask) setTaskDrafts((current) => ({ ...current, [task.id]: {
+        blocker: savedTask.blocker ?? "", notes: savedTask.notes ?? "", evidence: savedTask.evidence ?? "",
+      }}));
     } catch (error) {
       onNotify(error instanceof Error ? error.message : "Task could not be updated.");
     } finally {

@@ -41,7 +41,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     const answers = parsed.data.answers ?? (analysis.answers as Record<string, string>);
     if (parsed.data.answers) {
       const questions = (analysis.content as { clarificationQuestions?: unknown[] }).clarificationQuestions ?? [];
-      const invalidKey = Object.keys(parsed.data.answers).some((key) => !/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= questions.length);
+      const invalidKey = Object.keys(parsed.data.answers).some((key) => !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= questions.length);
       if (invalidKey) return NextResponse.json({ error: "An answer references a question that does not exist." }, { status: 400 });
     }
 

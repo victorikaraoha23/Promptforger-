@@ -17,7 +17,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   if (!parsed.success || Object.keys(parsed.data).length === 0) return NextResponse.json({ error: "No valid project changes were supplied." }, { status: 400 });
 
   const { projectId } = await params;
-  const { data: lockAcquired, error: lockError } = await supabase.rpc("acquire_project_generation_lock", { p_project_id: projectId });
+  const { data: lockAcquired, error: lockError } = await supabase.rpc("acquire_project_generation_lock", { p_project_id: projectId, p_operation: "project_update" });
   if (lockError) return NextResponse.json({ error: "Project updates are temporarily unavailable. Apply the latest database migration and retry." }, { status: 503 });
   if (!lockAcquired) return NextResponse.json({ error: "This project is busy with another operation. Retry shortly." }, { status: 409 });
 
@@ -54,7 +54,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
   if (authError || !user) return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
 
   const { projectId } = await params;
-  const { data: lockAcquired, error: lockError } = await supabase.rpc("acquire_project_generation_lock", { p_project_id: projectId });
+  const { data: lockAcquired, error: lockError } = await supabase.rpc("acquire_project_generation_lock", { p_project_id: projectId, p_operation: "delete" });
   if (lockError) return NextResponse.json({ error: "Project deletion is temporarily unavailable. Apply the latest database migration and retry." }, { status: 503 });
   if (!lockAcquired) return NextResponse.json({ error: "This project is busy with another operation. Retry deletion shortly." }, { status: 409 });
 

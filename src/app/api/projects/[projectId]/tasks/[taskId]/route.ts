@@ -29,11 +29,12 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 
   if (error || !data) {
     const message = error?.message ?? "Task could not be updated.";
-    const conflict = /prerequisite|downstream|started or completed|archived/i.test(message);
+    const conflict = /prerequisite|downstream|started or completed|archived|another project operation/i.test(message);
+    const missingReason = /add a short reason|blocker reason/i.test(message);
     const notFound = /not found/i.test(message);
     return NextResponse.json(
-      { error: conflict ? message : notFound ? "Task or project not found." : "Task could not be updated. Apply the latest database migration and retry." },
-      { status: conflict ? 409 : notFound ? 404 : 500 },
+      { error: conflict || missingReason ? message : notFound ? "Task or project not found." : "Task could not be updated. Apply the latest database migration and retry." },
+      { status: conflict ? 409 : missingReason ? 400 : notFound ? 404 : 500 },
     );
   }
 
