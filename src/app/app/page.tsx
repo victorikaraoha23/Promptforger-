@@ -858,4 +858,12 @@ export default function WorkspacePage() {
 
           <div className="modal-actions intake-actions">
             {intakeStep > 1 ? <Button variant="secondary" onClick={() => setIntakeStep((step) => step - 1)}>Back</Button> : <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>}
-            {intakeStep < 3 ? <Button variant="primary" disabled={intakeStep === 2 && (!projectName.trim() || (sourceType === "github" && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(githubUrl.trim())))} onClick={() => setIntakeStep((step) => step + 1)}>Continue <ArrowRight size={13} /></Button> : <Button variant="primary
+            {intakeStep < 3 ? <Button variant="primary" disabled={intakeStep === 2 && (!projectName.trim() || (sourceType === "github" && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(githubUrl.trim())))} onClick={() => setIntakeStep((step) => step + 1)}>Continue <ArrowRight size={13} /></Button> : <Button variant="primary" disabled={creatingProject} onClick={createProject}>{creatingProject ? "Creating workspace…" : "Create workspace"} <Check size={14} /></Button>}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {toast ? <div role="status" aria-live="polite" className="toast">{toast}</div> : null}
+    </div>
+  );
+}
