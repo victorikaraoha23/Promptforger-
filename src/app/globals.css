@@ -835,3 +835,110 @@ body {
 .workflow-archive > .workflow-list-item details { margin-top:8px; }
 .workflow-archive > .workflow-list-item details summary { cursor:pointer; color:#735a82; font-size:10px; }
 .workflow-archive pre { max-height:260px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+
+
+/* Workspace interaction and form contrast: keep the app's light editorial
+   surfaces independent from the dark browser color-scheme declared at :root. */
+.app-shell {
+  --ink: #34243d;
+  --paper: #fffdf7;
+  --muted: #786d77;
+  color-scheme: light;
+}
+
+.app-shell input,
+.app-shell textarea,
+.app-shell select,
+.app-shell button {
+  color-scheme: light;
+}
+
+.app-shell input:not([type="file"]),
+.app-shell textarea,
+.app-shell select {
+  color: #34243d;
+  background-color: #fffdf7;
+  caret-color: #735a82;
+}
+
+.app-shell input::placeholder,
+.app-shell textarea::placeholder {
+  color: #948894;
+  opacity: 1;
+}
+
+.app-shell input:-webkit-autofill,
+.app-shell input:-webkit-autofill:hover,
+.app-shell input:-webkit-autofill:focus,
+.app-shell textarea:-webkit-autofill {
+  -webkit-text-fill-color: #34243d;
+  box-shadow: 0 0 0 1000px #fffdf7 inset;
+  transition: background-color 9999s ease-out;
+}
+
+.intake-modal .intake-fields input:not([type="file"]),
+.intake-modal .intake-fields textarea,
+.project-edit-modal .intake-fields input:not([type="file"]),
+.project-edit-modal .intake-fields textarea {
+  min-width: 0;
+  border: 1px solid #cfc5d0;
+  border-radius: 7px;
+  color: #34243d;
+  background: #fffdf7;
+  -webkit-text-fill-color: #34243d;
+  font-family: "Avenir Next", Avenir, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.55;
+  box-shadow: 0 1px 2px rgba(48,34,56,.035);
+}
+
+.intake-modal .intake-fields input:not([type="file"]) {
+  height: 48px;
+  padding: 0 13px;
+  font-weight: 600;
+}
+
+.intake-modal .intake-fields textarea,
+.project-edit-modal .intake-fields textarea {
+  padding: 12px 13px;
+}
+
+.intake-modal .intake-fields input:focus,
+.intake-modal .intake-fields textarea:focus,
+.project-edit-modal .intake-fields input:focus,
+.project-edit-modal .intake-fields textarea:focus {
+  border-color: #80668c;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(128,102,140,.14);
+}
+
+.intake-modal .intake-fields input::placeholder,
+.intake-modal .intake-fields textarea::placeholder {
+  color: #9b909a;
+  -webkit-text-fill-color: #9b909a;
+  font-weight: 400;
+}
+
+.app-shell button:disabled,
+.app-shell input:disabled,
+.app-shell textarea:disabled,
+.app-shell select:disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
+
+.app-shell button:focus-visible,
+.app-shell a:focus-visible,
+.app-shell input:focus-visible,
+.app-shell textarea:focus-visible,
+.app-shell select:focus-visible {
+  outline: 2px solid #80668c;
+  outline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .intake-modal .dialog-header { margin-bottom: 17px; }
+  .intake-modal .intake-fields { gap: 14px; }
+  .intake-modal .intake-fields input:not([type="file"]) { height: 50px; }
+  .intake-actions { position: sticky; bottom: -18px; padding: 12px 0 2px; background: #fffdf7; }
+}
