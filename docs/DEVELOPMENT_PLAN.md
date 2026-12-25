@@ -102,7 +102,7 @@ Complete one phase at a time. Each phase has a written scope, acceptance criteri
 
 The MVP implementation is now integrated into main. The application has a working Next.js/Supabase foundation, authenticated project workspaces, project lifecycle controls, private source uploads and extraction, public GitHub README context, structured AI discovery and architecture generation, approval gates, dependency-aware roadmap generation, task progress tracking, individual coding-prompt copy, and project activity history.
 
-The Prompt Studio now also exports the complete implementation plan as a portable Markdown document, including discovery context, architecture decisions, phases, task dependencies, acceptance criteria, verification instructions, and individual coding prompts. Export generation has deterministic unit coverage.
+The Prompt Studio exports the complete implementation plan as a portable Markdown document, including discovery context, architecture decisions, phases, task dependencies, acceptance criteria, verification instructions, and individual coding prompts. Roadmap task prompts are also wrapped in a deterministic execution contract containing project context, approved technical direction, prerequisites, scope boundaries, acceptance criteria, verification instructions, and stop/report conditions. Both workflows have deterministic unit coverage.
 
 Verified locally on the current build branch:
 - npm run check — lint, TypeScript, unit tests, and production build pass.
@@ -110,7 +110,7 @@ Verified locally on the current build branch:
 
 Remaining work is not another scaffold. Priorities are:
 1. Add authenticated end-to-end coverage for the real create → ingest → discovery → approval → architecture → roadmap → task → export journey.
-2. Add deterministic prompt-quality checks and representative AI evaluation fixtures.
+2. Add representative AI evaluation fixtures and contradiction/scope-drift checks on top of the deterministic task-prompt contract.
 3. Add continuity features that detect stale planning artifacts after source/requirement changes and provide a reliable resume summary.
 4. Complete production deployment verification against the final main commit and document operational recovery.
 5. Evaluate billing only after usage and retention data justify a paid plan.
