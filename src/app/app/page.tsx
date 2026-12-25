@@ -60,11 +60,15 @@ const navItems = [
 
 
 async function uploadProjectFile(projectId: string, file: File): Promise<string | null> {
-  const form = new FormData();
-  form.set("file", file);
-  const response = await fetch(`/api/projects/${projectId}/files`, { method: "POST", body: form });
-  const payload = await response.json().catch(() => null);
-  return response.ok ? null : payload?.error ?? "The source file could not be uploaded.";
+  try {
+    const form = new FormData();
+    form.set("file", file);
+    const response = await fetch(`/api/projects/${projectId}/files`, { method: "POST", body: form });
+    const payload = await response.json().catch(() => null);
+    return response.ok ? null : payload?.error ?? "The source file could not be uploaded.";
+  } catch {
+    return "The upload could not reach the server. Check your connection and retry.";
+  }
 }
 
 export default function WorkspacePage() {
@@ -276,7 +280,7 @@ export default function WorkspacePage() {
       if (!response.ok) throw new Error(payload.error ?? "Source file could not be removed.");
       setProjectFilesByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).filter((item) => item.id !== file.id) }));
       void refreshOverview();
-      notify("Source file removed.");
+      notify(payload.storageCleanupPending ? "Source record removed; private storage cleanup will need a retry." : "Source file removed.");
     } catch (error) { notify(error instanceof Error ? error.message : "Source file could not be removed."); }
     finally { setProjectActionBusy(false); }
   }
@@ -411,6 +415,8 @@ export default function WorkspacePage() {
       if (!editingRequirementId) setWorkspaceStats((stats) => ({ ...stats, requirements: stats.requirements + 1 }));
       void refreshOverview();
       notify(editingRequirementId ? "Requirement updated." : "Requirement added to this project.");
+    } catch {
+      notify("The requirement change could not reach the server. Check your connection and retry.");
     } finally {
       setSavingRequirement(false);
     }
@@ -420,17 +426,27 @@ export default function WorkspacePage() {
     if (!currentProject) return;
     const payload: Record<string, string> = {};
     if (update.status) payload.status = update.status; if (update.priority) payload.priority = update.priority; if (update.category) payload.category = update.category; if (update.title) payload.title = update.title; if (update.description !== undefined) payload.description = update.description; if (update.acceptanceCriteria !== undefined) payload.acceptance_criteria = update.acceptanceCriteria;
-    const response = await fetch(`/api/projects/${currentProject.id}/requirements/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    const result = await response.json().catch(() => null);
-    if (!response.ok) { notify(result?.error ?? "Requirement could not be updated."); return; }
+    try {
+      const response = await fetch(`/api/projects/${currentProject.id}/requirements/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) { notify(result?.error ?? "Requirement could not be updated."); return; }
+    } catch {
+      notify("The requirement change could not reach the server. Check your connection and retry.");
+      return;
+    }
     setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).map((item) => item.id === id ? { ...item, ...update } : item) }));
   }
 
   async function deleteRequirement(id: string) {
     if (!currentProject) return;
-    const response = await fetch(`/api/projects/${currentProject.id}/requirements/${id}`, { method: "DELETE" });
-    const result = await response.json().catch(() => null);
-    if (!response.ok) { notify(result?.error ?? "Requirement could not be removed."); return; }
+    try {
+      const response = await fetch(`/api/projects/${currentProject.id}/requirements/${id}`, { method: "DELETE" });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) { notify(result?.error ?? "Requirement could not be removed."); return; }
+    } catch {
+      notify("The requirement change could not reach the server. Check your connection and retry.");
+      return;
+    }
     setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).filter((item) => item.id !== id) }));
     setWorkspaceStats((stats) => ({ ...stats, requirements: Math.max(0, stats.requirements - 1) })); void refreshOverview(); notify("Requirement removed.");
   }
@@ -842,12 +858,4 @@ export default function WorkspacePage() {
 
           <div className="modal-actions intake-actions">
             {intakeStep > 1 ? <Button variant="secondary" onClick={() => setIntakeStep((step) => step - 1)}>Back</Button> : <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>}
-            {intakeStep < 3 ? <Button variant="primary" disabled={intakeStep === 2 && (!projectName.trim() || (sourceType === "github" && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(githubUrl.trim())))} onClick={() => setIntakeStep((step) => step + 1)}>Continue <ArrowRight size={13} /></Button> : <Button variant="primary" disabled={creatingProject} onClick={createProject}>{creatingProject ? "Creating workspace…" : "Create workspace"} <Check size={14} /></Button>}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {toast ? <div role="status" aria-live="polite" className="toast">{toast}</div> : null}
-    </div>
-  );
-}
+            {intakeStep < 3 ? <Button variant="primary" disabled={intakeStep === 2 && (!projectName.trim() || (sourceType === "github" && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(githubUrl.trim())))} onClick={() => setIntakeStep((step) => step + 1)}>Continue <ArrowRight size={13} /></Button> : <Button variant="primary
