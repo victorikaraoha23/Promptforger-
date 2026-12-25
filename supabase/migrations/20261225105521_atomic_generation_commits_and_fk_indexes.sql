@@ -131,14 +131,17 @@ begin
       select task->>'key', dep.key
       from jsonb_array_elements(p_tasks) item(task)
       cross join lateral jsonb_array_elements_text(coalesce(task->'dependsOn', '[]'::jsonb)) dep(key)
-    ), walk(start_key, current_key, path, cycle) as (
-      select task_key, dependency_key, array[task_key, dependency_key], task_key = dependency_key
+    ), reachable(start_key, current_key) as (
+      select task_key, dependency_key
       from edges
-      union all
-      select w.start_key, e.dependency_key, w.path || e.dependency_key, e.dependency_key = any(w.path)
-      from walk w join edges e on e.task_key = w.current_key where not w.cycle
+      union
+      select r.start_key, e.dependency_key
+      from reachable r
+      join edges e on e.task_key = r.current_key
     )
-    select exists(select 1 from walk where cycle) into v_cycle;
+    select exists(
+      select 1 from reachable where start_key = current_key
+    ) into v_cycle;
     if v_cycle then raise exception 'Roadmap contains a dependency cycle'; end if;
   end if;
 
