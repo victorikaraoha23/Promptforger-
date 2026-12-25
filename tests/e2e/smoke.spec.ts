@@ -77,3 +77,11 @@ test("requirement update and delete endpoints reject unauthenticated requests", 
   expect(update.status()).toBe(401);
   expect(remove.status()).toBe(401);
 });
+
+
+test("roadmap reset endpoint rejects unauthenticated requests", async ({ request }) => {
+  const response = await request.post("/api/projects/not-a-project/roadmap/reset", {
+    data: { reason: "Revise the implementation scope" },
+  });
+  expect(response.status()).toBe(401);
+});
