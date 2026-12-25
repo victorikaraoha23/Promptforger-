@@ -69,14 +69,17 @@ test("does not mutate model output while evaluating it", () => {
 });
 
 
-test("does not flag infrastructure approved in deployment or architecture components", () => {
+test("does not flag infrastructure approved in stack, deployment, or architecture components", () => {
   const fixture = good();
-  fixture.tasks[0].prompt = "Deploy the Kubernetes service using the approved deployment topology.";
-  const report = evaluateRoadmapQuality({
-    ...fixture,
-    approvedContext: ["Production deployment: Kubernetes cluster", "API component: Runs on Kubernetes"].join("\n"),
-  });
-  assert.ok(!report.issues.some((issue) => issue.code === "scope-drift"));
+  fixture.tasks[0].prompt = "Deploy the Kubernetes service using the approved topology.";
+  for (const approvedContext of [
+    "Recommended infrastructure: Kubernetes",
+    "Production deployment: Kubernetes cluster",
+    "API component: Runs on Kubernetes",
+  ]) {
+    const report = evaluateRoadmapQuality({ ...fixture, approvedContext });
+    assert.ok(!report.issues.some((issue) => issue.code === "scope-drift"), `unexpected scope warning for ${approvedContext}`);
+  }
 });
 
 test("detects instruction injection in every task-authored field", () => {

@@ -95,6 +95,7 @@ export async function POST(request: Request, { params }: RouteContext) {
           ...(requirements ?? []).map((item) => `${item.title} ${item.description}`),
           previousArchitecture?.content?.overview,
           previousArchitecture?.content?.deployment,
+          ...(previousArchitecture?.content?.recommendedStack ?? []).flatMap((item: { layer: string; choice: string; rationale?: string }) => [item.layer, item.choice, item.rationale]),
           ...(previousArchitecture?.content?.components ?? []).flatMap((component: { name: string; responsibility: string; boundaries?: string[] }) => [
             component.name,
             component.responsibility,
