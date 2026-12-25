@@ -88,7 +88,7 @@ npm run test:e2e
 npm run check
 ```
 
-The standard `npm run check` gate runs lint, type-check, unit tests, and a production build. GitHub Actions also runs Playwright Chromium smoke/security tests on pull requests and pushes to `main`; reports, traces, and failure screenshots are uploaded as workflow artifacts.
+GitHub Actions runs lint, type-check, production build, and Playwright Chromium smoke/security tests on pull requests and pushes to `main`. Playwright reports, traces, and failure screenshots are uploaded as workflow artifacts.
 
 ## Documentation
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { generateProjectStage } from "@/lib/ai/generate";
+import { buildAtomicTaskPrompt } from "@/lib/ai/task-prompt";
 import { extractProjectSources, redactSensitiveText } from "@/lib/project-sources";
 import { roadmapSchema, type ArchitectureOutput, type DiscoveryOutput, type RoadmapOutput } from "@/lib/ai/schemas";
 
@@ -75,7 +76,14 @@ export async function POST(request: Request, { params }: RouteContext) {
 
     let createdTaskIds: string[] = [];
     if (stage === "roadmap") {
-      const savedTasks = await persistRoadmap(supabase, { projectId, ownerId: user.id, roadmap: roadmapSchema.parse(generated.content) });
+      const savedTasks = await persistRoadmap(supabase, {
+        projectId,
+        ownerId: user.id,
+        roadmap: roadmapSchema.parse(generated.content),
+        project: { name: projectForGeneration.name, description: safeProjectDescription },
+        discovery: previousDiscovery?.content as DiscoveryOutput | undefined,
+        architecture: previousArchitecture?.content as ArchitectureOutput | undefined,
+      });
       if (!savedTasks.ok) return NextResponse.json({ error: savedTasks.error }, { status: 422 });
       createdTaskIds = savedTasks.taskIds;
     }
@@ -138,7 +146,14 @@ async function fetchPublicReadme(repositoryUrl: string): Promise<string> {
   }
 }
 
-async function persistRoadmap(supabase: Awaited<ReturnType<typeof createClient>>, input: { projectId: string; ownerId: string; roadmap: RoadmapOutput }): Promise<{ ok: true; taskIds: string[] } | { ok: false; error: string }> {
+async function persistRoadmap(supabase: Awaited<ReturnType<typeof createClient>>, input: {
+  projectId: string;
+  ownerId: string;
+  roadmap: RoadmapOutput;
+  project: { name: string; description: string };
+  discovery?: DiscoveryOutput;
+  architecture?: ArchitectureOutput;
+}): Promise<{ ok: true; taskIds: string[] } | { ok: false; error: string }> {
   const { phases, tasks } = input.roadmap;
   const phaseKeys = new Set(phases.map((phase) => phase.key));
   if (phaseKeys.size !== phases.length) return { ok: false, error: "The generated roadmap contains duplicate phase keys. Retry generation." };
@@ -151,10 +166,23 @@ async function persistRoadmap(supabase: Awaited<ReturnType<typeof createClient>>
   if (hasDependencyCycle(tasks)) return { ok: false, error: "The generated roadmap contains a dependency cycle. Retry generation." };
 
   const phaseByKey = new Map(phases.map((phase) => [phase.key, phase.title]));
+  const taskByKey = new Map(tasks.map((task) => [task.key, task]));
   const { data: inserted, error } = await supabase.from("project_tasks").insert(tasks.map((task, index) => ({
     project_id: input.projectId, owner_id: input.ownerId, task_key: task.key, phase: phaseByKey.get(task.phaseKey) ?? "Foundation",
     title: task.title, description: task.description, priority: task.priority, acceptance_criteria: task.acceptanceCriteria,
-    verification: task.verification, prompt: task.prompt, position: index, status: task.dependsOn.length ? "todo" : "ready",
+    verification: task.verification,
+    prompt: redactSensitiveText(buildAtomicTaskPrompt({
+      projectName: input.project.name,
+      projectDescription: input.project.description,
+      discoverySummary: input.discovery?.projectSummary,
+      architecture: input.architecture,
+      task: {
+        key: task.key, title: task.title, description: task.description, priority: task.priority,
+        acceptanceCriteria: task.acceptanceCriteria, verification: task.verification, prompt: task.prompt,
+      },
+      prerequisites: task.dependsOn.map((key) => taskByKey.get(key)!.title),
+    })),
+    position: index, status: task.dependsOn.length ? "todo" : "ready",
   }))).select("id, task_key");
   if (error || !inserted || inserted.length !== tasks.length) {
     // The bulk insert is atomic; no partial rows remain when it fails.
