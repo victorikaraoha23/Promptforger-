@@ -32,7 +32,7 @@ test("workspace redirects unauthenticated visitors to login", async ({ page }) =
 
 test("auth callback ignores external redirect targets", async ({ page }) => {
   await page.goto("/auth/callback?next=https://example.org");
-  await expect(page).toHaveURL(/\\/login\\?auth_error=missing_confirmation_token$/);
+  await expect(page).toHaveURL(/\/login\?auth_error=missing_confirmation_token$/);
 });
 
 test("AI generation endpoint rejects unauthenticated requests", async ({ request }) => {
