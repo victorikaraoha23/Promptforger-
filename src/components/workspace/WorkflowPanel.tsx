@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowRight, Check, Clipboard, Download, FileText, GitBranch, Layers3, LoaderCircle, LockKeyhole, Plus, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { buildProjectPlanMarkdown } from "@/lib/exports/markdown";
@@ -18,6 +18,11 @@ type Task = {
   blocker: string; notes: string; evidence: string; position: number; context_version?: number;
 };
 type ActivityItem = { id: string; event_type: string; summary: string; created_at: string };
+type RoadmapArchive = {
+  id: string; roadmap_version: number; context_version: number; reason: string;
+  task_count: number; completed_task_count: number; created_at: string;
+  snapshot?: { tasks?: Task[]; dependencies?: Array<{ task_id: string; depends_on_task_id: string }>; roadmap?: { content?: Roadmap } };
+};
 type RequirementSuggestion = {
   title: string; description: string; category: string; priority: string; acceptanceCriteria: string[];
 };
@@ -66,6 +71,11 @@ export function WorkflowPanel({
   const [tasks, setTasks] = useState<Task[]>([]);
   const [dependencies, setDependencies] = useState<Array<{ task_id: string; depends_on_task_id: string }>>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [roadmapArchives, setRoadmapArchives] = useState<RoadmapArchive[]>([]);
+  const [archiveSnapshots, setArchiveSnapshots] = useState<Record<string, NonNullable<RoadmapArchive["snapshot"]>>>({});
+  const [archiveLoadingIds, setArchiveLoadingIds] = useState<Record<string, boolean>>({});
+  const archiveLoadingIdsRef = useRef(new Set<string>());
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [requirements, setRequirements] = useState<Array<{ title: string }>>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [taskDrafts, setTaskDrafts] = useState<Record<string, TaskDraft>>({});
@@ -74,13 +84,15 @@ export function WorkflowPanel({
   const [expandedTask, setExpandedTask] = useState<string | null>(null);
 
   const fetchProjectData = useCallback(async (projectId: string) => {
-    const [analysisResult, taskResult, activityResult, requirementResult] = await Promise.all([
+    const [analysisResult, taskResult, activityResult, requirementResult, archiveResult] = await Promise.all([
       supabase.from("project_analyses").select("id, kind, version, source_version, context_version, content, answers, approved_at, created_at")
         .eq("project_id", projectId).order("version", { ascending: false }),
       supabase.from("project_tasks").select("*").eq("project_id", projectId).order("position"),
       supabase.from("project_activity").select("id, event_type, summary, created_at")
         .eq("project_id", projectId).order("created_at", { ascending: false }).limit(30),
       supabase.from("requirements").select("title").eq("project_id", projectId),
+      supabase.from("project_roadmap_archives").select("id, roadmap_version, context_version, reason, task_count, completed_task_count, created_at")
+        .eq("project_id", projectId).order("created_at", { ascending: false }),
     ]);
     let dependencyRows: Array<{ task_id: string; depends_on_task_id: string }> = [];
     if (taskResult.data?.length) {
@@ -88,19 +100,22 @@ export function WorkflowPanel({
         .in("task_id", taskResult.data.map((task) => task.id));
       dependencyRows = data ?? [];
     }
-    return { analysisResult, taskResult, activityResult, requirementResult, dependencyRows };
+    return { analysisResult, taskResult, activityResult, requirementResult, archiveResult, dependencyRows };
   }, [supabase]);
 
   const applyProjectData = useCallback((data: Awaited<ReturnType<typeof fetchProjectData>>, projectId: string) => {
     if (data.analysisResult.error) onNotify("Planning records could not be loaded. Apply the latest database migration.");
     if (data.taskResult.error) onNotify("Project tasks could not be loaded. Apply the latest database migration.");
     if (data.activityResult.error) onNotify("Project activity could not be loaded. Apply the latest database migration.");
+    if (data.archiveResult.error) onNotify("Roadmap history could not be loaded. Apply the latest database migration.");
     const latest: Record<string, Analysis> = {};
     for (const row of (data.analysisResult.data ?? []) as Analysis[]) if (!latest[row.kind]) latest[row.kind] = row;
     const loadedTasks = (data.taskResult.data ?? []) as Task[];
     setAnalyses(latest);
     setTasks(loadedTasks);
     setActivity((data.activityResult.data ?? []) as ActivityItem[]);
+    setRoadmapArchives((data.archiveResult.data ?? []) as RoadmapArchive[]);
+    setResetConfirmOpen(false);
     setRequirements((data.requirementResult.data ?? []) as Array<{ title: string }>);
     setDependencies(data.dependencyRows);
     setTaskDrafts((current) => Object.fromEntries(loadedTasks.map((task) => [task.id, current[task.id] ?? {
@@ -108,7 +123,7 @@ export function WorkflowPanel({
     }])));
     setAnswers(latest.discovery?.answers ?? {});
     setLoadedProjectId(projectId);
-  }, [onNotify]);
+  }, [onNotify, setTaskDrafts]);
 
   const refresh = useCallback(async () => {
     if (!project) return;
@@ -165,6 +180,48 @@ export function WorkflowPanel({
       await refresh();
     } catch (error) {
       onNotify(error instanceof Error ? error.message : "Planning could not be generated.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function loadArchiveSnapshot(archiveId: string) {
+    if (!project || archiveSnapshots[archiveId] || archiveLoadingIdsRef.current.has(archiveId)) return;
+    archiveLoadingIdsRef.current.add(archiveId);
+    setArchiveLoadingIds((current) => ({ ...current, [archiveId]: true }));
+    try {
+      const { data, error } = await supabase.from("project_roadmap_archives").select("snapshot")
+        .eq("project_id", project.id).eq("id", archiveId).maybeSingle();
+      if (error || !data?.snapshot) throw new Error("Archived roadmap details could not be loaded.");
+      setArchiveSnapshots((current) => ({ ...current, [archiveId]: data.snapshot as NonNullable<RoadmapArchive["snapshot"]> }));
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : "Archived roadmap details could not be loaded.");
+    } finally {
+      archiveLoadingIdsRef.current.delete(archiveId);
+      setArchiveLoadingIds((current) => {
+        const next = { ...current };
+        delete next[archiveId];
+        return next;
+      });
+    }
+  }
+
+  async function resetRoadmap() {
+    if (!project || busy) return;
+    setBusy("reset-roadmap");
+    try {
+      const response = await fetch(`/api/projects/${project.id}/roadmap/reset`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: "Project scope revised by the user" }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error ?? "The roadmap could not be reset.");
+      const archive = payload.archive as { roadmap_version: number; task_count: number; completed_task_count: number };
+      onNotify(`Roadmap v${archive.roadmap_version} archived. ${archive.completed_task_count} completed tasks and all work notes were preserved.`);
+      setResetConfirmOpen(false);
+      await refresh();
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : "The roadmap could not be reset.");
     } finally {
       setBusy("");
     }
@@ -366,20 +423,48 @@ export function WorkflowPanel({
   }
 
   if (section === "Planning") {
-    const hasRoadmap = Boolean(analyses.roadmap);
+    const hasRoadmap = Boolean(analyses.roadmap && !roadmapStale);
     return (
       <section className="workflow-section">
         {(discoveryStale || architectureStale || roadmapStale) ? <div className="workflow-gate"><LockKeyhole size={14} /><span>Project inputs have changed. This roadmap cannot be treated as current until its upstream planning is regenerated.</span></div> : null}
         <div className="workflow-heading">
           <div><span className="detail-kicker">IMPLEMENTATION PLAN / SEQUENCING</span><h2>Turn the approved design into buildable work.</h2><p>Each task includes acceptance criteria, verification instructions, dependencies and a self-contained coding prompt.</p></div>
-          <button className="primary-btn" disabled={Boolean(busy) || !discoveryApproved || !architectureApproved || hasRoadmap} onClick={() => generate("roadmap")}>{busy === "roadmap" ? <LoaderCircle size={14} className="spin" /> : <GitBranch size={14} />} {hasRoadmap ? "Roadmap generated" : "Generate roadmap"}</button>
+          <div className="project-detail-actions">
+            {tasks.length > 0 ? <button className="secondary-btn" disabled={Boolean(busy)} onClick={() => setResetConfirmOpen((open) => !open)}><RefreshCw size={13} /> Reset roadmap</button> : null}
+            <button className="primary-btn" disabled={Boolean(busy) || !discoveryApproved || !architectureApproved || hasRoadmap} onClick={() => generate("roadmap")}>{busy === "roadmap" ? <LoaderCircle size={14} className="spin" /> : <GitBranch size={14} />} {hasRoadmap ? "Roadmap generated" : "Generate roadmap"}</button>
+          </div>
         </div>
         {!discoveryApproved ? <GateNotice text="Approve the latest discovery before generating the roadmap." onClick={() => onNavigate("Requirements")} /> : !architectureApproved ? <GateNotice text="Approve an architecture proposal generated from the latest discovery." onClick={() => onNavigate("Architecture")} /> : null}
-        {roadmap ? <article className="workflow-paper">
+        {resetConfirmOpen ? <div className="workflow-gate workflow-reset-confirm"><div><strong>Archive this roadmap and start again?</strong><p>This preserves every task, dependency, coding prompt, completion status, note and evidence record. Active tasks are cleared so you can revise requirements and regenerate the plan. The previous plan will remain available below.</p></div><div className="workflow-actions"><button className="secondary-btn" disabled={Boolean(busy)} onClick={() => setResetConfirmOpen(false)}>Keep current roadmap</button><button className="primary-btn" disabled={Boolean(busy)} onClick={() => void resetRoadmap()}>{busy === "reset-roadmap" ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />} Archive & reset</button></div></div> : null}
+        {roadmap && !roadmapStale ? <article className="workflow-paper">
           <div className="workflow-paper-top"><span>ROADMAP / V{analyses.roadmap.version}</span><span>{tasks.length} TASKS SAVED</span></div>
           <div className="workflow-phase-list">{roadmap.phases.map((phase, index) => <div className="workflow-phase" key={phase.key}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{phase.title}</strong><p>{phase.objective}</p><small>{tasks.filter((task) => task.phase === phase.title).length} tasks</small></div></div>)}</div>
           <div className="workflow-actions"><span className="workflow-muted">Your roadmap is saved. Track tasks and progress in the next section.</span><button className="primary-btn" onClick={() => onNavigate("Tasks & Progress")}>Open task board <ArrowRight size={13} /></button></div>
-        </article> : architectureApproved ? <EmptyStage title="No implementation roadmap yet" body="Generate the first ordered set of phases and coding tasks from your approved architecture." /> : null}
+        </article> : architectureApproved && !roadmapStale ? <EmptyStage title="No implementation roadmap yet" body="Generate the first ordered set of phases and coding tasks from your approved architecture." /> : null}
+        {roadmapArchives.length ? <article className="workflow-paper">
+          <div className="workflow-paper-top"><span>ROADMAP HISTORY</span><span>{roadmapArchives.length} ARCHIVED</span></div>
+          <p className="workflow-muted">Previous plans are read-only. Their prompts, task progress and implementation evidence remain available for reference.</p>
+          {roadmapArchives.map((archive) => {
+            const snapshot = archiveSnapshots[archive.id];
+            return <details className="workflow-archive" key={archive.id} onToggle={(event) => {
+              if ((event.currentTarget as HTMLDetailsElement).open) void loadArchiveSnapshot(archive.id);
+            }}>
+              <summary><span>ROADMAP / V{archive.roadmap_version}</span><span>{archive.completed_task_count}/{archive.task_count} complete · {new Date(archive.created_at).toLocaleDateString()}</span></summary>
+              <p className="workflow-muted">{archive.reason}</p>
+              {!snapshot ? <p className="workflow-muted">{archiveLoadingIds[archive.id] ? "Loading archived work…" : "Open to load archived phases, tasks, prompts and evidence."}</p> : <>
+                {snapshot.roadmap?.content?.phases?.length ? <div className="workflow-phase-list">{snapshot.roadmap.content.phases.map((phase, index) => <div className="workflow-phase" key={phase.key}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{phase.title}</strong><p>{phase.objective}</p></div></div>)}</div> : null}
+                {(snapshot.tasks ?? []).map((task) => <div className="workflow-list-item" key={task.id}>
+                  <strong>{task.title}</strong><small>{task.phase} · {task.status.replaceAll("_", " ")} · {task.priority}</small>
+                  <small>Depends on: {(snapshot.dependencies ?? []).filter((dependency) => dependency.task_id === task.id).map((dependency) => snapshot.tasks?.find((candidate) => candidate.id === dependency.depends_on_task_id)?.title ?? "Archived task").join(", ") || "None"}</small>
+                  {task.notes ? <p><b>Notes:</b> {task.notes}</p> : null}
+                  {task.blocker ? <p><b>Blocker:</b> {task.blocker}</p> : null}
+                  {task.evidence ? <p><b>Evidence:</b> {task.evidence}</p> : null}
+                  <details><summary>View archived coding prompt</summary><pre>{task.prompt}</pre></details>
+                </div>)}
+              </>}
+            </details>;
+          })}
+        </article> : null}
       </section>
     );
   }

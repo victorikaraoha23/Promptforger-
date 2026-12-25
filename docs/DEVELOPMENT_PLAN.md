@@ -106,22 +106,21 @@ The Prompt Studio exports the complete implementation plan as a portable Markdow
 
 Verified locally on the current build branch:
 - npm run check — lint, TypeScript, nine unit tests, and production build pass.
-- npm run test:e2e — all ten Chromium smoke/security tests pass, including unauthenticated source and requirement mutation routes.
+- npm run test:e2e — all twelve Chromium smoke/security tests pass, including unauthenticated source, requirement, and roadmap-reset routes.
 
 Remaining work is not another scaffold. Priorities are:
-1. Add authenticated end-to-end and database integration coverage for the real create → ingest → discovery → approval → architecture → roadmap → task → export journey. This still needs a dedicated test principal; credentials are intentionally not embedded in CI.
+1. Add authenticated end-to-end coverage for the real create → ingest → discovery → approval → architecture → roadmap → task → export → reset/rebuild journey. This still needs a dedicated test principal; credentials are intentionally not embedded in CI.
 2. Add representative AI evaluation fixtures and contradiction/scope-drift checks on top of the deterministic task-prompt contract.
-3. Add an explicit roadmap reset/rebuild workflow. Until then, source, requirement, and project identity changes are deliberately blocked after roadmap generation to preserve task history.
-4. Complete production deployment verification against the final main commit and document operational recovery.
-5. Evaluate billing only after usage and retention data justify a paid plan.
+3. Complete production deployment verification against the final main commit and document operational recovery.
+4. Evaluate billing only after usage and retention data justify a paid plan.
 
-The current six Playwright tests are unauthenticated smoke/security checks; they do not yet prove the full authenticated planning workflow. AI calls still require a correctly configured AI Gateway environment and are not exercised by the browser smoke suite.
+The current Playwright suite covers unauthenticated smoke/security behavior, including the roadmap reset endpoint; it does not yet prove the full authenticated planning workflow. AI calls still require a correctly configured AI Gateway environment and are not exercised by the browser smoke suite.
 
-Backend reliability work has started: planning generation now commits the analysis, roadmap tasks, dependency edges, project phase, and activity event through one SECURITY INVOKER Postgres function. A failure rolls the entire commit back. The database rechecks ownership, active operation lock, approval/version gates, duplicate task keys, invalid dependencies, and dependency cycles. The migration also adds the six foreign-key indexes flagged by Supabase. Before more feature work, reconcile migration history, harden source/requirement mutation invalidation, and add authenticated database integration tests.
+Backend reliability is implemented for planning generation and project input mutation. Planning generation commits the analysis, roadmap tasks, dependency edges, project phase, and activity event through one SECURITY INVOKER Postgres function. A failure rolls the entire commit back. The database rechecks ownership, active operation lock, approval/version gates, duplicate task keys, invalid dependencies, and dependency cycles. Project inputs and planning artifacts are revisioned, stale approvals are blocked, and roadmap reset preserves the prior task history transactionally.
 
 
-### Backend mutation and context integrity (current branch)
+### Backend mutation and context integrity (integrated in main)
 
 Source uploads/removals and requirement create/update/delete now use authenticated API routes. Database triggers reject conflicting concurrent operations even if a client attempts direct table writes, and commit activity plus context-version increments atomically with each input mutation. The guards temporarily tolerate legacy direct writes when no conflicting operation is active so the currently deployed client remains functional during rollout; the new API routes always acquire explicit locks. Project name/description/source changes also advance the context version. Analyses and tasks store the context version they were generated from; stale analyses cannot be edited or approved, and stale tasks cannot be changed. Extracted source text is treated as a derived cache: refreshing it requires the active workflow lock and advances the context version only when the extracted text changes. The context revision counter itself cannot be changed directly by clients.
 
-Project inputs are locked once roadmap tasks exist. This is an intentional consistency constraint, not a permanent product rule; the next workflow feature should be an explicit, reviewable roadmap reset that preserves prior task history rather than silently mutating it.
+Project inputs are locked once roadmap tasks exist until the user explicitly resets the roadmap. Reset is a single database transaction: it snapshots the prior roadmap analysis, task rows, dependency edges, coding prompts, statuses, notes and evidence; clears only active task rows; increments the project context version; resets progress; and records an activity event. Archived roadmap snapshots are immutable to the Data API and visible in the Planning screen. The user can then revise sources and requirements and regenerate discovery, architecture and the roadmap without losing the previous implementation record.
