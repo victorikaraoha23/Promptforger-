@@ -21,7 +21,7 @@ type ActivityItem = { id: string; event_type: string; summary: string; created_a
 type RoadmapArchive = {
   id: string; roadmap_version: number; context_version: number; reason: string;
   task_count: number; completed_task_count: number; created_at: string;
-  snapshot: { tasks?: Task[]; dependencies?: Array<{ task_id: string; depends_on_task_id: string }>; roadmap?: { content?: Roadmap } };
+  snapshot?: { tasks?: Task[]; dependencies?: Array<{ task_id: string; depends_on_task_id: string }>; roadmap?: { content?: Roadmap } };
 };
 type RequirementSuggestion = {
   title: string; description: string; category: string; priority: string; acceptanceCriteria: string[];
@@ -72,6 +72,8 @@ export function WorkflowPanel({
   const [dependencies, setDependencies] = useState<Array<{ task_id: string; depends_on_task_id: string }>>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [roadmapArchives, setRoadmapArchives] = useState<RoadmapArchive[]>([]);
+  const [archiveSnapshots, setArchiveSnapshots] = useState<Record<string, NonNullable<RoadmapArchive["snapshot"]>>>({});
+  const [archiveLoadingId, setArchiveLoadingId] = useState<string | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [requirements, setRequirements] = useState<Array<{ title: string }>>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -88,7 +90,7 @@ export function WorkflowPanel({
       supabase.from("project_activity").select("id, event_type, summary, created_at")
         .eq("project_id", projectId).order("created_at", { ascending: false }).limit(30),
       supabase.from("requirements").select("title").eq("project_id", projectId),
-      supabase.from("project_roadmap_archives").select("id, roadmap_version, context_version, reason, task_count, completed_task_count, snapshot, created_at")
+      supabase.from("project_roadmap_archives").select("id, roadmap_version, context_version, reason, task_count, completed_task_count, created_at")
         .eq("project_id", projectId).order("created_at", { ascending: false }),
     ]);
     let dependencyRows: Array<{ task_id: string; depends_on_task_id: string }> = [];
@@ -179,6 +181,21 @@ export function WorkflowPanel({
       onNotify(error instanceof Error ? error.message : "Planning could not be generated.");
     } finally {
       setBusy("");
+    }
+  }
+
+  async function loadArchiveSnapshot(archiveId: string) {
+    if (!project || archiveSnapshots[archiveId] || archiveLoadingId) return;
+    setArchiveLoadingId(archiveId);
+    try {
+      const { data, error } = await supabase.from("project_roadmap_archives").select("snapshot")
+        .eq("project_id", project.id).eq("id", archiveId).maybeSingle();
+      if (error || !data?.snapshot) throw new Error("Archived roadmap details could not be loaded.");
+      setArchiveSnapshots((current) => ({ ...current, [archiveId]: data.snapshot as NonNullable<RoadmapArchive["snapshot"]> }));
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : "Archived roadmap details could not be loaded.");
+    } finally {
+      setArchiveLoadingId(null);
     }
   }
 
@@ -420,19 +437,26 @@ export function WorkflowPanel({
         {roadmapArchives.length ? <article className="workflow-paper">
           <div className="workflow-paper-top"><span>ROADMAP HISTORY</span><span>{roadmapArchives.length} ARCHIVED</span></div>
           <p className="workflow-muted">Previous plans are read-only. Their prompts, task progress and implementation evidence remain available for reference.</p>
-          {roadmapArchives.map((archive) => <details className="workflow-archive" key={archive.id}>
-            <summary><span>ROADMAP / V{archive.roadmap_version}</span><span>{archive.completed_task_count}/{archive.task_count} complete · {new Date(archive.created_at).toLocaleDateString()}</span></summary>
-            <p className="workflow-muted">{archive.reason}</p>
-            {archive.snapshot.roadmap?.content?.phases?.length ? <div className="workflow-phase-list">{archive.snapshot.roadmap.content.phases.map((phase, index) => <div className="workflow-phase" key={phase.key}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{phase.title}</strong><p>{phase.objective}</p></div></div>)}</div> : null}
-            {(archive.snapshot.tasks ?? []).map((task) => <div className="workflow-list-item" key={task.id}>
-              <strong>{task.title}</strong><small>{task.phase} · {task.status.replaceAll("_", " ")} · {task.priority}</small>
-              <small>Depends on: {(archive.snapshot.dependencies ?? []).filter((dependency) => dependency.task_id === task.id).map((dependency) => archive.snapshot.tasks?.find((candidate) => candidate.id === dependency.depends_on_task_id)?.title ?? "Archived task").join(", ") || "None"}</small>
-              {task.notes ? <p><b>Notes:</b> {task.notes}</p> : null}
-              {task.blocker ? <p><b>Blocker:</b> {task.blocker}</p> : null}
-              {task.evidence ? <p><b>Evidence:</b> {task.evidence}</p> : null}
-              <details><summary>View archived coding prompt</summary><pre>{task.prompt}</pre></details>
-            </div>)}
-          </details>)}
+          {roadmapArchives.map((archive) => {
+            const snapshot = archiveSnapshots[archive.id];
+            return <details className="workflow-archive" key={archive.id} onToggle={(event) => {
+              if ((event.currentTarget as HTMLDetailsElement).open) void loadArchiveSnapshot(archive.id);
+            }}>
+              <summary><span>ROADMAP / V{archive.roadmap_version}</span><span>{archive.completed_task_count}/{archive.task_count} complete · {new Date(archive.created_at).toLocaleDateString()}</span></summary>
+              <p className="workflow-muted">{archive.reason}</p>
+              {!snapshot ? <p className="workflow-muted">{archiveLoadingId === archive.id ? "Loading archived work…" : "Open to load archived phases, tasks, prompts and evidence."}</p> : <>
+                {snapshot.roadmap?.content?.phases?.length ? <div className="workflow-phase-list">{snapshot.roadmap.content.phases.map((phase, index) => <div className="workflow-phase" key={phase.key}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{phase.title}</strong><p>{phase.objective}</p></div></div>)}</div> : null}
+                {(snapshot.tasks ?? []).map((task) => <div className="workflow-list-item" key={task.id}>
+                  <strong>{task.title}</strong><small>{task.phase} · {task.status.replaceAll("_", " ")} · {task.priority}</small>
+                  <small>Depends on: {(snapshot.dependencies ?? []).filter((dependency) => dependency.task_id === task.id).map((dependency) => snapshot.tasks?.find((candidate) => candidate.id === dependency.depends_on_task_id)?.title ?? "Archived task").join(", ") || "None"}</small>
+                  {task.notes ? <p><b>Notes:</b> {task.notes}</p> : null}
+                  {task.blocker ? <p><b>Blocker:</b> {task.blocker}</p> : null}
+                  {task.evidence ? <p><b>Evidence:</b> {task.evidence}</p> : null}
+                  <details><summary>View archived coding prompt</summary><pre>{task.prompt}</pre></details>
+                </div>)}
+              </>}
+            </details>;
+          })}
         </article> : null}
       </section>
     );
