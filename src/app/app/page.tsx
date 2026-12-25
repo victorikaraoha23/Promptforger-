@@ -43,6 +43,7 @@ type Project = {
   updated: string;
   source?: string;
   archived_at?: string | null;
+  context_version?: number;
 };
 
 const navItems = [
@@ -58,47 +59,12 @@ const navItems = [
 
 
 
-const MAX_PROJECT_FILE_SIZE = 25 * 1024 * 1024;
-const PROJECT_FILE_TYPES: Record<string, string> = {
-  pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  txt: "text/plain", md: "text/markdown", markdown: "text/markdown", json: "application/json",
-  yaml: "application/yaml", yml: "application/yaml", ts: "text/typescript", tsx: "text/typescript",
-  js: "application/javascript", jsx: "application/javascript", py: "text/plain",
-  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp",
-};
-
-async function uploadProjectFile(supabase: ReturnType<typeof createClient>, userId: string, projectId: string, file: File): Promise<string | null> {
-  if (file.size <= 0 || file.size > MAX_PROJECT_FILE_SIZE) return "File must be between 1 byte and 25 MB.";
-  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-  const contentType = PROJECT_FILE_TYPES[extension];
-  if (!contentType) return "This file type is not supported.";
-
-  const { data: lockAcquired, error: lockError } = await supabase.rpc("acquire_project_generation_lock", { p_project_id: projectId, p_operation: "upload" });
-  if (lockError) return "File uploads are temporarily unavailable. Apply the latest database migration and retry.";
-  if (!lockAcquired) return "This project is busy with another operation. Retry the upload shortly.";
-
-  try {
-    const { data: project, error: projectError } = await supabase.from("projects").select("id, archived_at")
-      .eq("id", projectId).eq("owner_id", userId).single();
-    if (projectError || !project) return "Project not found.";
-    if (project.archived_at) return "Restore this project before adding source files.";
-
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-120);
-    const path = userId + "/" + projectId + "/" + crypto.randomUUID() + "-" + safeName;
-    const { error: uploadError } = await supabase.storage.from("project-assets").upload(path, file, { upsert: false, contentType });
-    if (uploadError) return uploadError.message;
-    const { error: recordError } = await supabase.from("project_files").insert({
-      project_id: projectId, owner_id: userId, storage_path: path, file_name: file.name,
-      mime_type: contentType, size_bytes: file.size,
-    });
-    if (recordError) {
-      await supabase.storage.from("project-assets").remove([path]);
-      return recordError.message;
-    }
-    return null;
-  } finally {
-    await supabase.rpc("release_project_generation_lock", { p_project_id: projectId });
-  }
+async function uploadProjectFile(projectId: string, file: File): Promise<string | null> {
+  const form = new FormData();
+  form.set("file", file);
+  const response = await fetch(`/api/projects/${projectId}/files`, { method: "POST", body: form });
+  const payload = await response.json().catch(() => null);
+  return response.ok ? null : payload?.error ?? "The source file could not be uploaded.";
 }
 
 export default function WorkspacePage() {
@@ -152,16 +118,16 @@ export default function WorkspacePage() {
       if (cancelled) return;
       if (error) notify(error.message);
       setUserEmail(user?.email ?? "");
-      const rows = (data ?? []).map((row) => ({ id: row.id, name: row.name, description: row.description ?? "", stack: row.stack ?? [], progress: row.progress ?? 0, phase: row.phase ?? "Project discovery", updated: new Date(row.updated_at).toLocaleDateString(), source: row.source, archived_at: row.archived_at ?? null })) as Project[];
+      const rows = (data ?? []).map((row) => ({ id: row.id, name: row.name, description: row.description ?? "", stack: row.stack ?? [], progress: row.progress ?? 0, phase: row.phase ?? "Project discovery", updated: new Date(row.updated_at).toLocaleDateString(), source: row.source, archived_at: row.archived_at ?? null, context_version: row.context_version ?? 1 })) as Project[];
       setProjects(rows);
       setActiveProject((current) => rows.some((project) => project.id === current && !project.archived_at) ? current : rows.find((project) => !project.archived_at)?.id ?? "");
       const projectIds = rows.filter((project) => !project.archived_at).map((project) => project.id);
       if (projectIds.length) {
         const [taskResult, activityResult, requirementResult, analysisResult] = await Promise.all([
-          supabase.from("project_tasks").select("id, title, description, phase, status, prompt, project_id").in("project_id", projectIds),
+          supabase.from("project_tasks").select("id, title, description, phase, status, prompt, project_id, context_version").in("project_id", projectIds),
           supabase.from("project_activity").select("id, summary, created_at, project_id").in("project_id", projectIds).order("created_at", { ascending: false }).limit(5),
           supabase.from("requirements").select("id").in("project_id", projectIds),
-          supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version").in("project_id", projectIds).order("version", { ascending: false }),
+          supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version, context_version").in("project_id", projectIds).order("version", { ascending: false }),
         ]);
         const taskRows = taskResult.data ?? [];
         setWorkspaceStats({ totalTasks: taskRows.length, completedTasks: taskRows.filter((task) => task.status === "completed").length, prompts: taskRows.filter((task) => Boolean(task.prompt)).length, requirements: requirementResult.data?.length ?? 0 });
@@ -169,11 +135,12 @@ export default function WorkspacePage() {
         setRecentActivity((activityResult.data ?? []) as Array<{ id: string; summary: string; created_at: string; project_id: string }>);
         const stageMap: Record<string, boolean> = {};
         const discoveryVersions = new Map<string, number>();
+        const contextVersions = new Map(rows.map((project) => [project.id, project.context_version ?? 1]));
         for (const item of analysisResult.data ?? []) if (item.kind === "discovery" && !discoveryVersions.has(item.project_id)) discoveryVersions.set(item.project_id, item.version);
         for (const item of analysisResult.data ?? []) {
           const key = `${item.project_id}:${item.kind}`;
           if (key in stageMap) continue;
-          stageMap[key] = item.kind === "roadmap" ? true : Boolean(item.approved_at) && (item.kind !== "architecture" || item.source_version === discoveryVersions.get(item.project_id));
+          stageMap[key] = item.context_version === contextVersions.get(item.project_id) && (item.kind === "roadmap" || Boolean(item.approved_at) && (item.kind !== "architecture" || item.source_version === discoveryVersions.get(item.project_id)));
         }
         setStageStatus(stageMap);
       } else {
@@ -228,7 +195,7 @@ export default function WorkspacePage() {
       const failures: Array<{ file: File; error: string }> = [];
       let uploaded = 0;
       for (const file of selectedFiles) {
-        const error = await uploadProjectFile(supabase, user.id, data.id, file);
+        const error = await uploadProjectFile(data.id, file);
         if (error) failures.push({ file, error });
         else uploaded++;
       }
@@ -255,12 +222,10 @@ export default function WorkspacePage() {
     if (!projectFailures.length) return;
     setRetryingUploads(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { notify("Your session expired. Sign in again."); return; }
       const remaining: Array<{ file: File; error: string }> = [];
       let uploaded = 0;
       for (const item of projectFailures) {
-        const error = await uploadProjectFile(supabase, user.id, currentProject.id, item.file);
+        const error = await uploadProjectFile(currentProject.id, item.file);
         if (error) remaining.push({ file: item.file, error });
         else uploaded++;
       }
@@ -285,18 +250,15 @@ export default function WorkspacePage() {
     if (!currentProject || uploadingAdditionalFiles || !files.length) return;
     setUploadingAdditionalFiles(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { notify("Your session expired. Sign in again."); return; }
       const failures: Array<{ file: File; error: string }> = [];
       let uploaded = 0;
       for (const file of files) {
-        const error = await uploadProjectFile(supabase, user.id, currentProject.id, file);
+        const error = await uploadProjectFile(currentProject.id, file);
         if (error) failures.push({ file, error }); else uploaded++;
       }
       if (failures.length) {
         setFailedUploadsByProject((current) => ({ ...current, [currentProject.id]: [...(current[currentProject.id] ?? []), ...failures] }));
       }
-      if (uploaded) await supabase.from("project_activity").insert({ project_id: currentProject.id, owner_id: user.id, event_type: "source_files_uploaded", summary: `${uploaded} source file(s) uploaded`, details: { count: uploaded } });
       const { data } = await supabase.from("project_files").select("id, storage_path, file_name, mime_type, size_bytes").eq("project_id", currentProject.id).order("created_at", { ascending: false });
       setProjectFilesByProject((current) => ({ ...current, [currentProject.id]: (data ?? []) as ProjectFile[] }));
       void refreshOverview();
@@ -322,7 +284,7 @@ export default function WorkspacePage() {
   const refreshOverview = useCallback(async () => {
     const { data: projectRows, error: projectError } = await supabase.from("projects").select("*").order("updated_at", { ascending: false });
     if (projectError) { notify("Workspace overview could not be refreshed."); return; }
-    const rows = (projectRows ?? []).map((row) => ({ id: row.id, name: row.name, description: row.description ?? "", stack: row.stack ?? [], progress: row.progress ?? 0, phase: row.phase ?? "Project discovery", updated: new Date(row.updated_at).toLocaleDateString(), source: row.source, archived_at: row.archived_at ?? null })) as Project[];
+    const rows = (projectRows ?? []).map((row) => ({ id: row.id, name: row.name, description: row.description ?? "", stack: row.stack ?? [], progress: row.progress ?? 0, phase: row.phase ?? "Project discovery", updated: new Date(row.updated_at).toLocaleDateString(), source: row.source, archived_at: row.archived_at ?? null, context_version: row.context_version ?? 1 })) as Project[];
     setProjects(rows);
     setActiveProject((current) => rows.some((project) => project.id === current && !project.archived_at) ? current : rows.find((project) => !project.archived_at)?.id ?? "");
     const ids = rows.filter((project) => !project.archived_at).map((project) => project.id);
@@ -332,10 +294,10 @@ export default function WorkspacePage() {
       setRecentActivity([]); setNextTasks([]); setStageStatus({}); return;
     }
     const [taskResult, activityResult, requirementResult, analysisResult] = await Promise.all([
-      supabase.from("project_tasks").select("id, title, description, phase, status, prompt, project_id").in("project_id", ids),
+      supabase.from("project_tasks").select("id, title, description, phase, status, prompt, project_id, context_version").in("project_id", ids),
       supabase.from("project_activity").select("id, summary, created_at, project_id").in("project_id", ids).order("created_at", { ascending: false }).limit(5),
       supabase.from("requirements").select("*").in("project_id", ids),
-      supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version").in("project_id", ids).order("version", { ascending: false }),
+      supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version, context_version").in("project_id", ids).order("version", { ascending: false }),
     ]);
     if (taskResult.error || activityResult.error || requirementResult.error || analysisResult.error) { notify("Some workspace overview metrics could not be refreshed."); return; }
     const tasks = taskResult.data ?? [];
@@ -349,11 +311,12 @@ export default function WorkspacePage() {
     setRecentActivity((activityResult.data ?? []) as Array<{ id: string; summary: string; created_at: string; project_id: string }>);
     const stages: Record<string, boolean> = {};
     const latestDiscovery = new Map<string, number>();
+    const contextVersions = new Map(rows.map((project) => [project.id, project.context_version ?? 1]));
     for (const item of analysisResult.data ?? []) if (item.kind === "discovery" && !latestDiscovery.has(item.project_id)) latestDiscovery.set(item.project_id, item.version);
     for (const item of analysisResult.data ?? []) {
       const key = `${item.project_id}:${item.kind}`;
       if (key in stages) continue;
-      stages[key] = item.kind === "roadmap" ? true : Boolean(item.approved_at) && (item.kind !== "architecture" || item.source_version === latestDiscovery.get(item.project_id));
+      stages[key] = item.context_version === contextVersions.get(item.project_id) && (item.kind === "roadmap" || Boolean(item.approved_at) && (item.kind !== "architecture" || item.source_version === latestDiscovery.get(item.project_id)));
     }
     setStageStatus(stages);
   }, [notify, supabase]);
@@ -432,18 +395,19 @@ export default function WorkspacePage() {
     if (savingRequirement || !requirementDraft.title.trim() || !projectId || projectId !== currentProject?.id) return;
     setSavingRequirement(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { notify("Your session expired. Sign in again."); return; }
-      const payload = { project_id: projectId, owner_id: user.id, title: requirementDraft.title.trim(), description: requirementDraft.description, category: requirementDraft.category, priority: requirementDraft.priority, status: requirementDraft.status, acceptance_criteria: requirementDraft.acceptanceCriteria };
-      const result = editingRequirementId
-        ? await supabase.from("requirements").update(payload).eq("id", editingRequirementId).eq("project_id", projectId).select("id").maybeSingle()
-        : await supabase.from("requirements").insert(payload).select("id").single();
-      if (result.error || !result.data) { notify(result.error?.message ?? "This requirement no longer belongs to the selected project."); return; }
+      const payload = { title: requirementDraft.title.trim(), description: requirementDraft.description, category: requirementDraft.category, priority: requirementDraft.priority, status: requirementDraft.status, acceptance_criteria: requirementDraft.acceptanceCriteria };
+      const response = await fetch(editingRequirementId
+        ? `/api/projects/${projectId}/requirements/${editingRequirementId}`
+        : `/api/projects/${projectId}/requirements`, {
+        method: editingRequirementId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) { notify(result?.error ?? "Requirement could not be saved."); return; }
       const { data, error } = await supabase.from("requirements").select("*").eq("project_id", projectId).order("position").order("created_at");
       if (error) { notify("Saved, but the register could not refresh."); return; }
       setRequirementsByProject((current) => ({ ...current, [projectId]: (data ?? []).map((row) => ({ id: row.id, title: row.title, description: row.description, category: row.category, priority: row.priority, status: row.status, acceptanceCriteria: row.acceptance_criteria })) as Requirement[] }));
       setRequirementFormOpen(false); setEditingRequirementId(null); setRequirementProjectId(null);
-      await supabase.from("project_activity").insert({ project_id: projectId, owner_id: user.id, event_type: editingRequirementId ? "requirement_updated" : "requirement_added", summary: editingRequirementId ? "Requirement updated" : "Requirement added", details: { title: requirementDraft.title.trim() } });
       if (!editingRequirementId) setWorkspaceStats((stats) => ({ ...stats, requirements: stats.requirements + 1 }));
       void refreshOverview();
       notify(editingRequirementId ? "Requirement updated." : "Requirement added to this project.");
@@ -454,21 +418,19 @@ export default function WorkspacePage() {
 
   async function updateRequirement(id: string, update: Partial<Requirement>) {
     if (!currentProject) return;
-    const db: Record<string, string> = {};
-    if (update.status) db.status = update.status; if (update.priority) db.priority = update.priority; if (update.category) db.category = update.category; if (update.title) db.title = update.title; if (update.description !== undefined) db.description = update.description; if (update.acceptanceCriteria !== undefined) db.acceptance_criteria = update.acceptanceCriteria;
-    const { error } = await supabase.from("requirements").update(db).eq("id", id).eq("project_id", currentProject.id);
-    if (error) { notify(error.message); return; }
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) await supabase.from("project_activity").insert({ project_id: currentProject.id, owner_id: user.id, event_type: "requirement_updated", summary: "Requirement status or details updated", details: { requirement_id: id } });
+    const payload: Record<string, string> = {};
+    if (update.status) payload.status = update.status; if (update.priority) payload.priority = update.priority; if (update.category) payload.category = update.category; if (update.title) payload.title = update.title; if (update.description !== undefined) payload.description = update.description; if (update.acceptanceCriteria !== undefined) payload.acceptance_criteria = update.acceptanceCriteria;
+    const response = await fetch(`/api/projects/${currentProject.id}/requirements/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) { notify(result?.error ?? "Requirement could not be updated."); return; }
     setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).map((item) => item.id === id ? { ...item, ...update } : item) }));
   }
 
   async function deleteRequirement(id: string) {
     if (!currentProject) return;
-    const { error } = await supabase.from("requirements").delete().eq("id", id).eq("project_id", currentProject.id);
-    if (error) { notify(error.message); return; }
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) await supabase.from("project_activity").insert({ project_id: currentProject.id, owner_id: user.id, event_type: "requirement_removed", summary: "Requirement removed", details: { requirement_id: id } });
+    const response = await fetch(`/api/projects/${currentProject.id}/requirements/${id}`, { method: "DELETE" });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) { notify(result?.error ?? "Requirement could not be removed."); return; }
     setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).filter((item) => item.id !== id) }));
     setWorkspaceStats((stats) => ({ ...stats, requirements: Math.max(0, stats.requirements - 1) })); void refreshOverview(); notify("Requirement removed.");
   }

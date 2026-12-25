@@ -106,15 +106,22 @@ The Prompt Studio exports the complete implementation plan as a portable Markdow
 
 Verified locally on the current build branch:
 - npm run check — lint, TypeScript, nine unit tests, and production build pass.
-- npm run test:e2e — all six existing Chromium smoke/security tests pass.
+- npm run test:e2e — all ten Chromium smoke/security tests pass, including unauthenticated source and requirement mutation routes.
 
 Remaining work is not another scaffold. Priorities are:
-1. Add authenticated end-to-end coverage for the real create → ingest → discovery → approval → architecture → roadmap → task → export journey.
+1. Add authenticated end-to-end and database integration coverage for the real create → ingest → discovery → approval → architecture → roadmap → task → export journey. This still needs a dedicated test principal; credentials are intentionally not embedded in CI.
 2. Add representative AI evaluation fixtures and contradiction/scope-drift checks on top of the deterministic task-prompt contract.
-3. Detect stale planning artifacts after source/requirement changes and show which tasks or prompts need review before work continues.
+3. Add an explicit roadmap reset/rebuild workflow. Until then, source, requirement, and project identity changes are deliberately blocked after roadmap generation to preserve task history.
 4. Complete production deployment verification against the final main commit and document operational recovery.
 5. Evaluate billing only after usage and retention data justify a paid plan.
 
 The current six Playwright tests are unauthenticated smoke/security checks; they do not yet prove the full authenticated planning workflow. AI calls still require a correctly configured AI Gateway environment and are not exercised by the browser smoke suite.
 
 Backend reliability work has started: planning generation now commits the analysis, roadmap tasks, dependency edges, project phase, and activity event through one SECURITY INVOKER Postgres function. A failure rolls the entire commit back. The database rechecks ownership, active operation lock, approval/version gates, duplicate task keys, invalid dependencies, and dependency cycles. The migration also adds the six foreign-key indexes flagged by Supabase. Before more feature work, reconcile migration history, harden source/requirement mutation invalidation, and add authenticated database integration tests.
+
+
+### Backend mutation and context integrity (current branch)
+
+Source uploads/removals and requirement create/update/delete now use authenticated API routes. Database triggers enforce the active project operation lock even if a client attempts direct table writes, and commit activity plus context-version increments atomically with each input mutation. Project name/description/source changes also advance the context version. Analyses and tasks store the context version they were generated from; stale analyses cannot be edited or approved, and stale tasks cannot be changed. Extracted source text is treated as a derived cache: refreshing it requires the active workflow lock and advances the context version only when the extracted text changes. The context revision counter itself cannot be changed directly by clients.
+
+Project inputs are locked once roadmap tasks exist. This is an intentional consistency constraint, not a permanent product rule; the next workflow feature should be an explicit, reviewable roadmap reset that preserves prior task history rather than silently mutating it.

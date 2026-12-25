@@ -34,7 +34,11 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   const { data: project, error } = await supabase.from("projects").update(update)
     .eq("id", projectId).eq("owner_id", user.id)
     .select("id, name, description, stack, progress, phase, source, github_url, archived_at, updated_at").single();
-  if (error || !project) return NextResponse.json({ error: "Project could not be updated." }, { status: 404 });
+  if (error || !project) {
+    const reason = error?.message ?? "Project could not be updated.";
+    const conflict = /locked after roadmap|active project update lock|another operation/i.test(reason);
+    return NextResponse.json({ error: conflict ? reason : "Project could not be updated." }, { status: conflict ? 409 : 404 });
+  }
 
   await supabase.from("project_activity").insert({
     project_id: projectId, owner_id: user.id,

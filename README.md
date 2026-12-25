@@ -62,15 +62,15 @@ Application tables:
 - `projects`: user-owned project workspaces.
 - `requirements`: project-scoped requirements with category, priority, review state, and acceptance criteria.
 - `project_files`: private source-file metadata, extracted text, and processing state.
-- `project_analyses`: versioned discovery, architecture, and roadmap outputs, approval state, model, token usage, and upstream source version.
-- `project_tasks`: implementation tasks, prompts, acceptance criteria, verification instructions, blockers, notes, and evidence.
+- `project_analyses`: versioned discovery, architecture, and roadmap outputs, approval state, model, token usage, upstream source version, and the project context version used to generate each artifact.
+- `project_tasks`: implementation tasks, prompts, acceptance criteria, verification instructions, blockers, notes, evidence, and their source context version.
 - `project_task_dependencies`: task prerequisites.
 - `project_activity`: project event history.
 - `project_generation_locks`: short-lived per-project operation locks shared by generation, approvals, uploads, and project lifecycle operations.
 - `generation_usage_reservations`: user-level rolling 24-hour generation reservations that survive project deletion.
 - `project-assets`: private Storage bucket; objects are stored under `<user-id>/<project-id>/...`.
 
-Row Level Security is enabled on all application tables and Storage policies scope objects to the signed-in user's folder. Server routes verify the authenticated user and project ownership. Workflow RPCs use SECURITY INVOKER and rely on ownership-scoped RLS policies. Task status transitions execute atomically under a project-row lock. Planning generation commits its analysis, roadmap tasks, dependency edges, project phase, and activity event in a single Postgres transaction; a failed commit leaves no partial planning records. The database revalidates ownership, active operation locks, approval/version gates, and roadmap dependency integrity.
+Row Level Security is enabled on all application tables and Storage policies scope objects to the signed-in user's folder. Server routes verify the authenticated user and project ownership. Workflow RPCs use SECURITY INVOKER and rely on ownership-scoped RLS policies. Task status transitions execute atomically under a project-row lock. Planning generation commits its analysis, roadmap tasks, dependency edges, project phase, and activity event in a single Postgres transaction; a failed commit leaves no partial planning records. The database revalidates ownership, active operation locks, approval/version gates, and roadmap dependency integrity. Source and requirement mutations are lock-protected and update the project context version with an activity event in the same transaction. Analyses and tasks record the context version they were generated from; stale artifacts cannot be approved or updated. Source/requirement inputs and project identity details are locked after roadmap generation until a safe roadmap-reset workflow exists.
 
 Upload limits: 25 MB per file, 60 MB total source-processing per generation request, and 5 MB per image sent for AI analysis. AI planning is limited to 20 reserved generation attempts per user per rolling 24-hour period. Reservations are atomic and are not reset by deleting a project. Common private-key, token, and credential patterns are redacted across the complete text prompt—including project briefs, extracted sources, requirements, and clarification answers—before model submission. Image contents are not redacted; do not upload credentials, private keys, or customer data. Source text and images are sent to the configured AI Gateway model when you request generation.
 

@@ -6,16 +6,16 @@ import { createClient } from "@/lib/supabase/client";
 import { buildProjectPlanMarkdown } from "@/lib/exports/markdown";
 import { buildProjectResumeMarkdown } from "@/lib/exports/resume";
 
-type Project = { id: string; name: string; description: string; source?: string; phase?: string; progress?: number };
+type Project = { id: string; name: string; description: string; source?: string; phase?: string; progress?: number; context_version?: number };
 type Analysis = {
-  id: string; kind: "discovery" | "architecture" | "roadmap"; version: number; source_version: number | null;
+  id: string; kind: "discovery" | "architecture" | "roadmap"; version: number; source_version: number | null; context_version: number;
   content: Record<string, unknown>; answers: Record<string, string>; approved_at: string | null;
   created_at: string;
 };
 type Task = {
   id: string; task_key: string; phase: string; title: string; description: string; status: string;
   priority: string; acceptance_criteria: string[]; verification: string; prompt: string;
-  blocker: string; notes: string; evidence: string; position: number;
+  blocker: string; notes: string; evidence: string; position: number; context_version?: number;
 };
 type ActivityItem = { id: string; event_type: string; summary: string; created_at: string };
 type RequirementSuggestion = {
@@ -75,7 +75,7 @@ export function WorkflowPanel({
 
   const fetchProjectData = useCallback(async (projectId: string) => {
     const [analysisResult, taskResult, activityResult, requirementResult] = await Promise.all([
-      supabase.from("project_analyses").select("id, kind, version, source_version, content, answers, approved_at, created_at")
+      supabase.from("project_analyses").select("id, kind, version, source_version, context_version, content, answers, approved_at, created_at")
         .eq("project_id", projectId).order("version", { ascending: false }),
       supabase.from("project_tasks").select("*").eq("project_id", projectId).order("position"),
       supabase.from("project_activity").select("id, event_type, summary, created_at")
@@ -133,8 +133,13 @@ export function WorkflowPanel({
   const discovery = analyses.discovery?.content as unknown as Discovery | undefined;
   const architecture = analyses.architecture?.content as unknown as Architecture | undefined;
   const roadmap = analyses.roadmap?.content as unknown as Roadmap | undefined;
-  const discoveryApproved = Boolean(analyses.discovery?.approved_at);
-  const architectureApproved = Boolean(analyses.architecture?.approved_at) && analyses.architecture?.source_version === analyses.discovery?.version;
+  const currentContextVersion = project?.context_version ?? 1;
+  const discoveryStale = Boolean(analyses.discovery && analyses.discovery.context_version !== currentContextVersion);
+  const architectureStale = Boolean(analyses.architecture && analyses.architecture.context_version !== currentContextVersion);
+  const roadmapStale = Boolean(analyses.roadmap && analyses.roadmap.context_version !== currentContextVersion);
+  const tasksStale = tasks.some((task) => task.context_version !== currentContextVersion);
+  const discoveryApproved = Boolean(analyses.discovery?.approved_at) && !discoveryStale;
+  const architectureApproved = Boolean(analyses.architecture?.approved_at) && !architectureStale && analyses.architecture?.source_version === analyses.discovery?.version;
   const completedCount = tasks.filter((task) => task.status === "completed").length;
   const progress = tasks.length ? Math.round(completedCount / tasks.length * 100) : 0;
   const dependenciesByTask = useMemo(() => {
@@ -190,18 +195,24 @@ export function WorkflowPanel({
     const existing = new Set(requirements.map((item) => item.title.trim().toLowerCase()));
     const additions = discovery.requirements.filter((item) => !existing.has(item.title.trim().toLowerCase()));
     if (!additions.length) { onNotify("All suggested requirements are already in the register."); return; }
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { onNotify("Your session expired. Sign in again."); return; }
     setBusy("import");
-    const { error } = await supabase.from("requirements").insert(additions.map((item, index) => ({
-      project_id: project.id, owner_id: user.id, title: item.title, description: item.description,
-      category: item.category, priority: item.priority, status: "Draft",
-      acceptance_criteria: item.acceptanceCriteria.join("\n"), position: requirements.length + index,
-    })));
-    setBusy("");
-    if (error) { onNotify("Suggested requirements could not be added."); return; }
-    onNotify(`${additions.length} requirements added as drafts.`);
-    await refresh();
+    try {
+      for (const item of additions) {
+        const response = await fetch(`/api/projects/${project.id}/requirements`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: item.title, description: item.description, category: item.category, priority: item.priority, status: "Draft", acceptance_criteria: item.acceptanceCriteria.join("\n") }),
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(payload?.error ?? "Suggested requirements could not be added.");
+      }
+      onNotify(`${additions.length} requirements added as drafts.`);
+      await refresh();
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : "Suggested requirements could not be added.");
+      await refresh();
+    } finally {
+      setBusy("");
+    }
   }
 
   async function updateTask(task: Task, update: Partial<TaskDraft> & { status?: string }) {
@@ -284,6 +295,7 @@ export function WorkflowPanel({
   if (section === "Requirements") {
     return (
       <section className="workflow-section">
+        {(discoveryStale || architectureStale || roadmapStale || tasksStale) ? <div className="workflow-gate"><LockKeyhole size={14} /><span>Project sources or requirements changed after this plan was generated. The affected planning artifacts are stale and must be regenerated before they can be approved or used.</span></div> : null}
         <div className="workflow-heading">
           <div><span className="detail-kicker">DISCOVERY / AI-ASSISTED</span><h2>Understand the product before designing it.</h2><p>Generate a structured discovery brief from your project description, uploaded documents and public repository README.</p></div>
           <button className="primary-btn" disabled={Boolean(busy) || tasks.length > 0} onClick={() => generate("discovery")}>{busy === "discovery" ? <LoaderCircle size={14} className="spin" /> : <Sparkles size={14} />} {tasks.length ? "Locked after roadmap" : discovery ? "Regenerate discovery" : "Generate discovery"}</button>
@@ -307,7 +319,7 @@ export function WorkflowPanel({
               </div>
               <div className="workflow-actions">
                 <button className="secondary-btn" disabled={Boolean(busy)} onClick={importSuggestedRequirements}><Plus size={13} /> Add suggested requirements ({discovery.requirements.length})</button>
-                <button className="primary-btn" disabled={Boolean(busy) || discoveryApproved} onClick={() => approveAnalysis("discovery")}>{busy === "approve-discovery" ? <LoaderCircle size={13} /> : <Check size={13} />} {discoveryApproved ? "Discovery approved" : "Save answers & approve"}</button>
+                <button className="primary-btn" disabled={Boolean(busy) || discoveryApproved || discoveryStale} onClick={() => approveAnalysis("discovery")}>{busy === "approve-discovery" ? <LoaderCircle size={13} /> : <Check size={13} />} {discoveryApproved ? "Discovery approved" : discoveryStale ? "Regenerate discovery first" : "Save answers & approve"}</button>
               </div>
             </article>
             <article className="workflow-paper">
@@ -323,6 +335,7 @@ export function WorkflowPanel({
   if (section === "Architecture") {
     return (
       <section className="workflow-section">
+        {(discoveryStale || architectureStale) ? <div className="workflow-gate"><LockKeyhole size={14} /><span>Project inputs have changed. Regenerate discovery, approve it, then regenerate architecture.</span></div> : null}
         <div className="workflow-heading">
           <div><span className="detail-kicker">ARCHITECTURE / DESIGN REVIEW</span><h2>Choose a system shape you can maintain.</h2><p>Architecture generation is gated by an approved discovery brief.</p></div>
           <button className="primary-btn" disabled={Boolean(busy) || !discoveryApproved || tasks.length > 0} onClick={() => generate("architecture")}>{busy === "architecture" ? <LoaderCircle size={14} className="spin" /> : <Layers3 size={14} />} {tasks.length ? "Locked after roadmap" : architecture ? "Regenerate architecture" : "Generate architecture"}</button>
@@ -345,7 +358,7 @@ export function WorkflowPanel({
             <div className="workflow-subheading"><h3>Trade-offs</h3></div>
             {architecture.tradeoffs.map((item) => <div className="workflow-tradeoff" key={item.decision}><strong>{item.decision}</strong><p>{item.rationale}</p><small>Alternative: {item.alternative}</small></div>)}
             {architecture.openDecisions.length ? <div className="workflow-callout"><strong>Open decisions</strong><BulletList items={architecture.openDecisions} /></div> : null}
-            <div className="workflow-actions"><span className="workflow-muted">Review this proposal before approving it.</span><button className="primary-btn" disabled={Boolean(busy) || architectureApproved} onClick={() => approveAnalysis("architecture")}>{busy === "approve-architecture" ? <LoaderCircle size={13} /> : <Check size={13} />} {architectureApproved ? "Architecture approved" : "Approve architecture"}</button></div>
+            <div className="workflow-actions"><span className="workflow-muted">Review this proposal before approving it.</span><button className="primary-btn" disabled={Boolean(busy) || architectureApproved || architectureStale} onClick={() => approveAnalysis("architecture")}>{busy === "approve-architecture" ? <LoaderCircle size={13} /> : <Check size={13} />} {architectureApproved ? "Architecture approved" : architectureStale ? "Regenerate architecture first" : "Approve architecture"}</button></div>
           </article>
         ) : discoveryApproved ? <EmptyStage title="Architecture has not been generated" body="Generate a proposal from your approved discovery and requirements." /> : null}
       </section>
@@ -356,6 +369,7 @@ export function WorkflowPanel({
     const hasRoadmap = Boolean(analyses.roadmap);
     return (
       <section className="workflow-section">
+        {(discoveryStale || architectureStale || roadmapStale) ? <div className="workflow-gate"><LockKeyhole size={14} /><span>Project inputs have changed. This roadmap cannot be treated as current until its upstream planning is regenerated.</span></div> : null}
         <div className="workflow-heading">
           <div><span className="detail-kicker">IMPLEMENTATION PLAN / SEQUENCING</span><h2>Turn the approved design into buildable work.</h2><p>Each task includes acceptance criteria, verification instructions, dependencies and a self-contained coding prompt.</p></div>
           <button className="primary-btn" disabled={Boolean(busy) || !discoveryApproved || !architectureApproved || hasRoadmap} onClick={() => generate("roadmap")}>{busy === "roadmap" ? <LoaderCircle size={14} className="spin" /> : <GitBranch size={14} />} {hasRoadmap ? "Roadmap generated" : "Generate roadmap"}</button>
@@ -373,6 +387,7 @@ export function WorkflowPanel({
   if (section === "Tasks & Progress") {
     return (
       <section className="workflow-section">
+        {tasksStale ? <div className="workflow-gate"><LockKeyhole size={14} /><span>These tasks were generated from older project inputs. Task updates are blocked until a current roadmap is generated.</span></div> : null}
         <div className="workflow-heading"><div><span className="detail-kicker">IMPLEMENTATION / PROGRESS LOG</span><h2>Make progress visible, not assumed.</h2><p>Task completion is recorded from your report. PromptForge does not execute code or independently verify test results.</p></div><div className="workflow-progress"><strong>{progress}%</strong><span>{completedCount} / {tasks.length} complete</span><div><i style={{ width: `${progress}%` }} /></div></div></div>
         {tasks.length ? <div className="workflow-task-list">{tasks.map((task, index) => {
           const prereqs = dependenciesByTask.get(task.id) ?? [];
