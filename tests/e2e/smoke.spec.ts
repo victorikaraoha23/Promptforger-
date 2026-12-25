@@ -54,6 +54,13 @@ test("source upload endpoint rejects unauthenticated requests", async ({ request
   expect(response.status()).toBe(401);
 });
 
+test("source upload session endpoint rejects unauthenticated requests", async ({ request }) => {
+  const response = await request.post("/api/projects/not-a-project/files/upload-session", {
+    data: { fileName: "spec.pdf", sizeBytes: 1024 },
+  });
+  expect(response.status()).toBe(401);
+});
+
 test("source deletion endpoint rejects unauthenticated requests", async ({ request }) => {
   const response = await request.delete("/api/projects/not-a-project/files/not-a-file");
   expect(response.status()).toBe(401);

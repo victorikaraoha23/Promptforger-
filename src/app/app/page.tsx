@@ -60,14 +60,47 @@ const navItems = [
 
 
 async function uploadProjectFile(projectId: string, file: File): Promise<string | null> {
+  const supabase = createClient();
+  let storagePath: string | null = null;
+  let uploadCompleted = false;
+  let finalizeStarted = false;
   try {
-    const form = new FormData();
-    form.set("file", file);
-    const response = await fetch(`/api/projects/${projectId}/files`, { method: "POST", body: form });
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) return "Your session expired. Sign in again.";
+    const sessionResponse = await fetch(`/api/projects/${projectId}/files/upload-session`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fileName: file.name, sizeBytes: file.size }),
+    });
+    const session = await sessionResponse.json().catch(() => null);
+    if (!sessionResponse.ok) return session?.error ?? "A secure upload session could not be created.";
+    storagePath = session.storagePath;
+    const { error: uploadError } = await supabase.storage.from("project-assets")
+      .uploadToSignedUrl(storagePath!, session.token, file, { contentType: session.mimeType });
+    if (uploadError) {
+      await fetch(`/api/projects/${projectId}/files/upload-session`, {
+        method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ storagePath }),
+      }).catch(() => undefined);
+      return uploadError.message;
+    }
+    uploadCompleted = true;
+    finalizeStarted = true;
+    const response = await fetch(`/api/projects/${projectId}/files`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ storagePath, fileName: file.name, mimeType: session.mimeType, sizeBytes: file.size }),
+    });
     const payload = await response.json().catch(() => null);
-    return response.ok ? null : payload?.error ?? "The source file could not be uploaded.";
+    if (!response.ok) return payload?.error ?? "The source file could not be recorded.";
+    storagePath = null;
+    return null;
   } catch {
-    return "The upload could not reach the server. Check your connection and retry.";
+    // Once finalization has been sent, its outcome is ambiguous after a network failure.
+    // Keep the object so a committed DB row is never left pointing at a deleted file.
+    if (storagePath && !uploadCompleted && !finalizeStarted) {
+      await fetch(`/api/projects/${projectId}/files/upload-session`, {
+        method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ storagePath }),
+      }).catch(() => undefined);
+    }
+    return "The upload could not complete. Check your connection and refresh the file list before retrying.";
   }
 }
 
@@ -280,7 +313,7 @@ export default function WorkspacePage() {
       if (!response.ok) throw new Error(payload.error ?? "Source file could not be removed.");
       setProjectFilesByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).filter((item) => item.id !== file.id) }));
       void refreshOverview();
-      notify(payload.storageCleanupPending ? "Source record removed; private storage cleanup will need a retry." : "Source file removed.");
+      notify("Source file removed.");
     } catch (error) { notify(error instanceof Error ? error.message : "Source file could not be removed."); }
     finally { setProjectActionBusy(false); }
   }
@@ -435,6 +468,9 @@ export default function WorkspacePage() {
       return;
     }
     setRequirementsByProject((current) => ({ ...current, [currentProject.id]: (current[currentProject.id] ?? []).map((item) => item.id === id ? { ...item, ...update } : item) }));
+    // Requirement mutations increment context_version; refresh the project and workflow
+    // snapshots so stale approvals cannot remain actionable in the current session.
+    void refreshOverview();
   }
 
   async function deleteRequirement(id: string) {
