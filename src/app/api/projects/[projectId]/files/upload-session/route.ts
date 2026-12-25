@@ -37,10 +37,11 @@ export async function POST(request: Request, { params }: RouteContext) {
 
     const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-120);
     const storagePath = `${user.id}/${projectId}/${crypto.randomUUID()}-${safeName}`;
-    const { data, error } = await supabase.storage.from("project-assets").createSignedUploadUrl(storagePath, { upsert: false });
-    if (error || !data) return NextResponse.json({ error: "A secure upload session could not be created." }, { status: 502 });
+    // The client uploads with its authenticated Supabase session. Storage evaluates
+    // the existing owner + active-upload-lock policy at upload time (unlike a signed
+    // upload token, which would remain usable after the project lock expires).
     keepLock = true;
-    return NextResponse.json({ storagePath, token: data.token, mimeType: contentType, sizeBytes }, { status: 201 });
+    return NextResponse.json({ storagePath, mimeType: contentType, sizeBytes }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "A secure upload session could not be created." }, { status: 500 });
   } finally {

@@ -75,7 +75,7 @@ async function uploadProjectFile(projectId: string, file: File): Promise<string 
     if (!sessionResponse.ok) return session?.error ?? "A secure upload session could not be created.";
     storagePath = session.storagePath;
     const { error: uploadError } = await supabase.storage.from("project-assets")
-      .uploadToSignedUrl(storagePath!, session.token, file, { contentType: session.mimeType });
+      .upload(storagePath!, file, { upsert: false, contentType: session.mimeType });
     if (uploadError) {
       await fetch(`/api/projects/${projectId}/files/upload-session`, {
         method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ storagePath }),
