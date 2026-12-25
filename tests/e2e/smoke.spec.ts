@@ -48,3 +48,32 @@ test("project mutation endpoint rejects unauthenticated requests", async ({ requ
   });
   expect(response.status()).toBe(401);
 });
+
+test("source upload endpoint rejects unauthenticated requests", async ({ request }) => {
+  const response = await request.post("/api/projects/not-a-project/files");
+  expect(response.status()).toBe(401);
+});
+
+test("source upload session endpoint rejects unauthenticated requests", async ({ request }) => {
+  const response = await request.post("/api/projects/not-a-project/files/upload-session", {
+    data: { fileName: "spec.pdf", sizeBytes: 1024 },
+  });
+  expect(response.status()).toBe(401);
+});
+
+test("source deletion endpoint rejects unauthenticated requests", async ({ request }) => {
+  const response = await request.delete("/api/projects/not-a-project/files/not-a-file");
+  expect(response.status()).toBe(401);
+});
+
+test("requirement create endpoint rejects unauthenticated requests", async ({ request }) => {
+  const response = await request.post("/api/projects/not-a-project/requirements", { data: { title: "Should not save" } });
+  expect(response.status()).toBe(401);
+});
+
+test("requirement update and delete endpoints reject unauthenticated requests", async ({ request }) => {
+  const update = await request.patch("/api/projects/not-a-project/requirements/not-a-requirement", { data: { status: "Approved" } });
+  const remove = await request.delete("/api/projects/not-a-project/requirements/not-a-requirement");
+  expect(update.status()).toBe(401);
+  expect(remove.status()).toBe(401);
+});

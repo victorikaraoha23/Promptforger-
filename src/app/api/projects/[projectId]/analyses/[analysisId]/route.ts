@@ -21,14 +21,15 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 
   try {
     const { data: analysis, error } = await supabase.from("project_analyses")
-      .select("id, kind, content, answers, version, source_version, approved_at, model, input_tokens, output_tokens")
+      .select("id, kind, content, answers, version, source_version, context_version, approved_at, model, input_tokens, output_tokens")
       .eq("id", analysisId).eq("project_id", projectId).eq("owner_id", user.id).single();
     if (error || !analysis) return NextResponse.json({ error: "Planning record not found." }, { status: 404 });
 
     const { data: project, error: projectError } = await supabase.from("projects")
-      .select("archived_at").eq("id", projectId).eq("owner_id", user.id).single();
+      .select("archived_at, context_version").eq("id", projectId).eq("owner_id", user.id).single();
     if (projectError || !project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
     if (project.archived_at) return NextResponse.json({ error: "Restore this project before changing its planning decisions." }, { status: 409 });
+    if (analysis.context_version !== project.context_version) return NextResponse.json({ error: "This planning artifact is stale because project sources or requirements changed. Regenerate it before editing or approving." }, { status: 409 });
     if (parsed.data.answers && analysis.kind !== "discovery") return NextResponse.json({ error: "Clarification answers can only be saved to a discovery brief." }, { status: 400 });
     if (parsed.data.approved && analysis.kind === "roadmap") return NextResponse.json({ error: "Roadmaps are tracked through their implementation tasks." }, { status: 400 });
 
