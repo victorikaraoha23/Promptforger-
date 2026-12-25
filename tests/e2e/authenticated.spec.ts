@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 const email = process.env.E2E_TEST_EMAIL;
@@ -14,9 +15,8 @@ test.describe("authenticated project workflow", () => {
     "Configure the Supabase project URL/key and E2E_TEST_EMAIL/E2E_TEST_PASSWORD for a dedicated test account.",
   );
 
-  test("a signed-in owner can create a project and save a requirement", async ({ page }) => {
+  test("a signed-in owner can complete discovery through export", async ({ page }) => {
     const projectName = `PromptForge E2E ${Date.now()}`;
-    const requirementTitle = `E2E requirement ${Date.now()}`;
     let projectCreationAttempted = false;
     page.on("dialog", (dialog) => dialog.accept());
 
@@ -38,13 +38,49 @@ test.describe("authenticated project workflow", () => {
       await page.getByRole("button", { name: /create workspace/i }).click();
       await expect(page.getByRole("heading", { name: projectName })).toBeVisible();
 
-      await page.getByRole("button", { name: "Requirements" }).click();
-      await page.getByRole("button", { name: "Add requirement" }).click();
-      await page.getByLabel("Title").fill(requirementTitle);
-      await page.getByLabel("Description").fill("The authenticated owner can persist a project requirement.");
-      await page.getByLabel("Acceptance criteria").fill("The saved requirement appears in the project's requirements register.");
-      await page.getByRole("button", { name: "Save requirement" }).click();
-      await expect(page.getByRole("heading", { name: requirementTitle })).toBeVisible();
+      await page.getByRole("button", { name: "Requirements", exact: true }).click();
+      await page.getByRole("button", { name: "Generate discovery" }).click();
+      await expect(page.getByText(/A focused project workspace that turns an idea/)).toBeVisible();
+      await expect(page.getByText("Persist approved planning decisions")).toBeVisible();
+      await page.getByRole("button", { name: "Save answers & approve" }).click();
+      await expect(page.getByRole("button", { name: "Discovery approved" })).toBeVisible();
+
+      await page.getByRole("button", { name: "Architecture", exact: true }).click();
+      await page.getByRole("button", { name: "Generate architecture" }).click();
+      await expect(page.getByText("Modular monolith")).toBeVisible();
+      await expect(page.getByText("Next.js and TypeScript")).toBeVisible();
+      await page.getByRole("button", { name: "Approve architecture" }).click();
+      await expect(page.getByRole("button", { name: "Architecture approved" })).toBeVisible();
+
+      await page.getByRole("button", { name: "Planning", exact: true }).click();
+      await page.getByRole("button", { name: "Generate roadmap" }).click();
+      await expect(page.getByText("ROADMAP / V1")).toBeVisible();
+      await expect(page.getByText("4 TASKS SAVED")).toBeVisible();
+
+      await page.getByRole("button", { name: "Tasks & Progress", exact: true }).click();
+      const firstTaskTitle = "Persist project context and ownership";
+      const status = page.getByLabel(`Status for ${firstTaskTitle}`);
+      await expect(status).toHaveValue("ready");
+      await status.selectOption("in_progress");
+      await expect(status).toHaveValue("in_progress");
+
+      // Reload to prove the task status was committed to Supabase, not just local component state.
+      await page.reload();
+      await page.getByRole("button", { name: "Tasks & Progress", exact: true }).click();
+      await expect(page.getByLabel(`Status for ${firstTaskTitle}`)).toHaveValue("in_progress");
+
+      await page.getByRole("button", { name: "Prompt Studio", exact: true }).click();
+      await expect(page.getByText("One focused instruction at a time.")).toBeVisible();
+      const downloadPromise = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Export build plan" }).click();
+      const download = await downloadPromise;
+      expect(download.suggestedFilename()).toContain("implementation-plan.md");
+      const downloadPath = await download.path();
+      expect(downloadPath).toBeTruthy();
+      const exportedPlan = await readFile(downloadPath!, "utf8");
+      expect(exportedPlan).toContain(projectName);
+      expect(exportedPlan).toContain("Persist project context and ownership");
+      expect(exportedPlan).toContain("Project foundation");
     } finally {
       // Clean up only the uniquely named project created by this dedicated test account.
       if (projectCreationAttempted) {

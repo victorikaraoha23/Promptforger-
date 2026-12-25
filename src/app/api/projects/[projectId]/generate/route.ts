@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { generateProjectStage } from "@/lib/ai/generate";
+import { generateProjectStage, isDeterministicTestAiEnabled } from "@/lib/ai/generate";
 import { extractProjectSources, redactSensitiveText } from "@/lib/project-sources";
 import { roadmapSchema, type ArchitectureOutput, type DiscoveryOutput } from "@/lib/ai/schemas";
 import { buildRoadmapTaskPayload, type RoadmapTaskPayload } from "@/lib/ai/roadmap-payload";
@@ -62,9 +62,11 @@ export async function POST(request: Request, { params }: RouteContext) {
       .eq("project_id", projectId).eq("owner_id", user.id).order("position");
     if (requirementsError) return NextResponse.json({ error: "Project requirements could not be loaded. Please retry." }, { status: 500 });
 
-    const { data: usageReserved, error: usageError } = await supabase.rpc("reserve_generation_usage");
-    if (usageError) return NextResponse.json({ error: "Could not reserve planning usage. Apply the latest database migration and retry." }, { status: 503 });
-    if (!usageReserved) return NextResponse.json({ error: "Daily planning limit reached (20 generations in 24 hours). Try again later." }, { status: 429 });
+    if (!isDeterministicTestAiEnabled()) {
+      const { data: usageReserved, error: usageError } = await supabase.rpc("reserve_generation_usage");
+      if (usageError) return NextResponse.json({ error: "Could not reserve planning usage. Apply the latest database migration and retry." }, { status: 503 });
+      if (!usageReserved) return NextResponse.json({ error: "Daily planning limit reached (20 generations in 24 hours). Try again later." }, { status: 429 });
+    }
 
     const generated = await generateProjectStage({
       stage, projectName: projectForGeneration.name, projectDescription: safeProjectDescription, sourceContext,

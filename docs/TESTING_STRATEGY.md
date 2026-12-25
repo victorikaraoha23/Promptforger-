@@ -28,3 +28,9 @@ Do not claim CI is configured until a workflow exists and has run successfully.
 ## Authenticated browser workflow
 
 The authenticated Playwright workflow uses a dedicated Supabase test account. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as GitHub Actions repository variables, and set `E2E_TEST_EMAIL` and `E2E_TEST_PASSWORD` as repository secrets, to enable it in CI. The test account must be a dedicated, confirmed account—not a personal account. The test creates and deletes a uniquely named project, so it should run only against a non-production test project where possible. When the project configuration or credentials are absent, Playwright reports the authenticated test as skipped while the public and unauthenticated security suite continues to run.
+
+## Full planning workflow coverage
+
+The authenticated browser workflow exercises discovery generation and approval, architecture generation and approval, roadmap generation, task-status persistence after a full page reload, and Markdown build-plan download. It uses deterministic schema-valid AI fixtures when `CI=true` and `PROMPTFORGE_TEST_AI=true`; the fixture path is disabled on Vercel deployments. No AI Gateway request or model usage is made by this test. The test still uses a real authenticated Supabase session and writes planning records to the configured test database.
+
+Keep `E2E_TEST_EMAIL` and `E2E_TEST_PASSWORD` scoped to a dedicated confirmed test user, and point `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` at a non-production Supabase project. The test deletes only the uniquely named project it creates. Without those credentials, the authenticated browser test is skipped; unauthenticated route and public-page coverage still runs.

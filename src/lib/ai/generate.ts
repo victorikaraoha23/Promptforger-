@@ -1,11 +1,17 @@
 import { generateText, Output } from "ai";
 import { redactSensitiveText } from "@/lib/project-sources";
+import { createTestGeneration } from "./test-fixtures";
 import {
   architectureSchema, discoverySchema, roadmapSchema,
   type ArchitectureOutput, type DiscoveryOutput, type RoadmapOutput,
 } from "./schemas";
 
 export type GenerationStage = "discovery" | "architecture" | "roadmap";
+
+export function isDeterministicTestAiEnabled(): boolean {
+  return process.env.PROMPTFORGE_TEST_AI === "true" && process.env.CI === "true" && process.env.VERCEL !== "1";
+}
+
 const MODEL = process.env.AI_GATEWAY_MODEL || "google/gemini-2.5-flash-lite";
 
 const baseRules = `You are PromptForge's senior product and software architect.
@@ -27,6 +33,10 @@ export async function generateProjectStage(input: {
   architecture?: ArchitectureOutput;
   imageParts?: Array<{ data: Uint8Array; mediaType: string; name: string }>;
 }) {
+  // Deterministic fixtures are available only to explicitly configured, non-Vercel CI runs.
+  // This keeps end-to-end tests off paid model providers without creating a production bypass.
+  if (isDeterministicTestAiEnabled()) return createTestGeneration(input.stage);
+
   if (!process.env.AI_GATEWAY_API_KEY && !process.env.VERCEL_OIDC_TOKEN && process.env.NODE_ENV !== "production") {
     throw new Error("AI planning is not configured. Add AI_GATEWAY_API_KEY to your local environment.");
   }
