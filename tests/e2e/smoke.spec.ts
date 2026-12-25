@@ -91,7 +91,15 @@ test("login exposes a resend action after an invalid or expired confirmation cal
   await expect(page.getByRole("button", { name: /resend confirmation email/i })).toBeVisible();
 });
 
+const authServiceConfigured = Boolean(
+  process.env.NEXT_PUBLIC_SUPABASE_URL &&
+  process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://example.supabase.co" &&
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY &&
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY !== "sb_publishable_ci_placeholder"
+);
+
 test("resending a confirmation email gives clear feedback", async ({ page }) => {
+  test.skip(!authServiceConfigured, "A configured Supabase project is required to exercise the resend flow.");
   await page.route("**/auth/v1/resend**", async (route) => {
     if (route.request().method() === "OPTIONS") {
       await route.fulfill({ status: 204, headers: {
