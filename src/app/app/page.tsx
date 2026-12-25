@@ -7,7 +7,7 @@ import { WorkflowPanel } from "@/components/workspace/WorkflowPanel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  Activity, ArrowRight, Bell,
+  Activity, ArrowRight,
   Check, ChevronDown, ChevronRight, CircleHelp,
   Command, Compass, FileCode2, FileText, FolderKanban, GitBranch,
   Layers3, LayoutDashboard, LifeBuoy, ListChecks, LogOut, Menu, MoreHorizontal,
@@ -121,6 +121,9 @@ export default function WorkspacePage() {
   const [githubUrl, setGithubUrl] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState("");
+  const [helpOpen, setHelpOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [activeProject, setActiveProject] = useState("");
   const [userEmail, setUserEmail] = useState("");
@@ -143,6 +146,19 @@ export default function WorkspacePage() {
   const currentProject = useMemo(() => projects.find((project) => project.id === activeProject), [projects, activeProject]);
 
   const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(""), 2600); }, []);
+
+  useEffect(() => {
+    function handleShortcut(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        const target = event.target as HTMLElement | null;
+        if (target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "")) return;
+        event.preventDefault();
+        setCommandPaletteOpen(true);
+      }
+    }
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -558,6 +574,9 @@ export default function WorkspacePage() {
     }
   };
   const activeSection = sectionContent[activeNav];
+  const normalizedCommandQuery = commandQuery.trim().toLowerCase();
+  const matchingNavigation = navItems.filter((item) => item.label.toLowerCase().includes(normalizedCommandQuery));
+  const matchingProjects = projects.filter((project) => !project.archived_at && project.name.toLowerCase().includes(normalizedCommandQuery));
 
   return (
     <div className="app-shell">
@@ -567,11 +586,11 @@ export default function WorkspacePage() {
           <div className="brand-name">prompt<span>forge</span></div>
         </div>
 
-        <button className="workspace-switch" type="button" onClick={() => notify("You are in your personal workspace.")}>
+        <div className="workspace-switch" aria-label="Personal workspace">
           <span className="workspace-avatar">VI</span>
           <span className="workspace-meta"><strong>Your workspace</strong><small>Personal workspace</small></span>
           <ChevronDown size={14} color="var(--subtle)" />
-        </button>
+        </div>
 
         <div className="nav-label">Your work</div>
         <nav className="nav-list" aria-label="Main navigation">
@@ -589,7 +608,7 @@ export default function WorkspacePage() {
         <div className="nav-label">Workspace tools</div>
         <nav className="nav-list" aria-label="Workspace tools">
           <button className={`nav-item ${activeNav === "Settings" ? "active" : ""}`} onClick={() => { setActiveNav("Settings"); setMobileNavOpen(false); }}><Settings2 size={16} /><span>Settings</span></button>
-          <button className="nav-item" onClick={() => notify("Help & documentation will be available here.")}><LifeBuoy size={16} /><span>Help & documentation</span></button>
+          <button className="nav-item" onClick={() => setHelpOpen(true)}><LifeBuoy size={16} /><span>Help & documentation</span></button>
         </nav>
 
         <div className="sidebar-spacer" />
@@ -611,9 +630,9 @@ export default function WorkspacePage() {
           <button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={17} /></button>
           <div className="breadcrumb"><span>Workspace</span><ChevronRight size={13} /><strong>{activeNav}</strong></div>
           <div className="top-actions">
-            <button className="search-trigger" onClick={() => notify("Search is coming soon.")}><Search size={14} /><span>Search anything</span><span className="keycap">⌘ K</span></button>
-            <button className="icon-action" aria-label="Notifications" onClick={() => notify("You’re all caught up.")}><Bell size={15} /></button>
-            <button className="icon-action" aria-label="Help" onClick={() => notify("Help center is coming soon.")}><CircleHelp size={15} /></button>
+            <button className="search-trigger" onClick={() => setCommandPaletteOpen(true)}><Search size={14} /><span>Search projects and pages</span><span className="keycap">⌘ K</span></button>
+            <button className="icon-action" aria-label="View project activity" title="View project activity" onClick={() => setActiveNav("Activity")}><Activity size={15} /></button>
+            <button className="icon-action" aria-label="Help" title="Getting started" onClick={() => setHelpOpen(true)}><CircleHelp size={15} /></button>
           </div>
         </header>
 
@@ -850,6 +869,32 @@ export default function WorkspacePage() {
           )}
         </main>
       </div>
+
+      <Dialog open={commandPaletteOpen} onOpenChange={(open) => { setCommandPaletteOpen(open); if (!open) setCommandQuery(""); }}>
+        <DialogContent className="modal command-palette">
+          <DialogHeader><DialogTitle>Find a project or workspace page</DialogTitle><DialogDescription>Search your projects and jump directly to a workspace section.</DialogDescription></DialogHeader>
+          <div className="command-search-field"><Search size={16} /><input autoFocus aria-label="Search projects and pages" placeholder="Type a project or page name…" value={commandQuery} onChange={(event) => setCommandQuery(event.target.value)} /></div>
+          <div className="command-results">
+            {matchingNavigation.map((item) => { const Icon = item.icon; return <button type="button" key={item.label} onClick={() => { setActiveNav(item.label); setCommandPaletteOpen(false); setMobileNavOpen(false); }}><Icon size={15} /><span>{item.label}</span><small>Workspace page</small><ChevronRight size={14} /></button>; })}
+            {matchingProjects.map((project) => <button type="button" key={project.id} onClick={() => { selectProject(project.id); setActiveNav("Project detail"); setCommandPaletteOpen(false); }}><FolderKanban size={15} /><span>{project.name}</span><small>Project</small><ChevronRight size={14} /></button>)}
+            {!matchingNavigation.length && !matchingProjects.length ? <p className="command-empty">No matching projects or pages. Try a shorter search.</p> : null}
+          </div>
+          <div className="command-footer"><span>Navigate without leaving your keyboard</span><kbd>ESC</kbd><span>to close</span></div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+        <DialogContent className="modal help-dialog">
+          <DialogHeader><span className="eyebrow" style={{ margin: 0 }}>PROMPTFORGE GUIDE</span><DialogTitle>From idea to implementation plan</DialogTitle><DialogDescription>PromptForge helps you clarify a product, review its technical shape and prepare focused coding tasks. You stay in control of implementation.</DialogDescription></DialogHeader>
+          <div className="help-steps">
+            <button type="button" onClick={() => { setHelpOpen(false); setActiveNav("Projects"); }}><span>01</span><div><strong>Create a project</strong><small>Start with an idea, specification, repository or source files.</small></div><ChevronRight size={14} /></button>
+            <button type="button" onClick={() => { setHelpOpen(false); setActiveNav("Requirements"); }}><span>02</span><div><strong>Review discovery</strong><small>Check suggested requirements, assumptions and unanswered questions.</small></div><ChevronRight size={14} /></button>
+            <button type="button" onClick={() => { setHelpOpen(false); setActiveNav("Architecture"); }}><span>03</span><div><strong>Approve the design</strong><small>Review the system proposal before generating the build sequence.</small></div><ChevronRight size={14} /></button>
+            <button type="button" onClick={() => { setHelpOpen(false); setActiveNav("Planning"); }}><span>04</span><div><strong>Generate and track tasks</strong><small>Use the roadmap and prompts in your coding assistant, then record progress.</small></div><ChevronRight size={14} /></button>
+          </div>
+          <p className="help-boundary"><ShieldCheck size={14} /> PromptForge does not run code or deploy your project.</p>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={projectEditOpen} onOpenChange={setProjectEditOpen}>
         <DialogContent className="modal project-edit-modal">

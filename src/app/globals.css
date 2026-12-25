@@ -942,3 +942,26 @@ body {
   .intake-modal .intake-fields input:not([type="file"]) { height: 50px; }
   .intake-actions { position: sticky; bottom: -18px; padding: 12px 0 2px; background: #fffdf7; }
 }
+
+/* Functional command search and in-product guidance. */
+.command-palette { width: min(560px, 100%); }
+.command-search-field { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 10px; background: #191724; color: var(--muted); }
+.command-search-field input { width: 100%; min-width: 0; height: 46px; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 12px; }
+.command-search-field input:focus-visible { outline: 0; }
+.command-results { display: grid; max-height: min(390px, 52vh); gap: 4px; overflow: auto; }
+.command-results > button { display: flex; min-height: 43px; align-items: center; gap: 10px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); text-align: left; }
+.command-results > button:hover { border-color: var(--line); background: rgba(255,255,255,.045); color: var(--text); }
+.command-results > button > span { flex: 1; color: var(--text); font-size: 11px; }
+.command-results > button > small { color: var(--subtle); font-size: 9px; }
+.command-empty { padding: 20px 10px; color: var(--muted); font-size: 11px; text-align: center; }
+.command-footer { display: flex; align-items: center; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--subtle); font-size: 9px; }
+.command-footer kbd { margin-left: auto; padding: 3px 6px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--muted); }
+.help-dialog { width: min(520px, 100%); }
+.help-steps { display: grid; gap: 6px; margin-top: 12px; }
+.help-steps button { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.025); text-align: left; }
+.help-steps button:hover { border-color: rgba(167,139,250,.4); background: var(--violet-soft); }
+.help-steps button > span { color: var(--violet); font: 11px ui-monospace, monospace; }
+.help-steps button > div { display: grid; flex: 1; gap: 4px; }
+.help-steps strong { color: var(--text); font-size: 11px; }
+.help-steps small { color: var(--muted); font-size: 10px; line-height: 1.45; }
+.help-boundary { display: flex; align-items: center; gap: 7px; margin: 14px 0 0 !important; color: var(--subtle) !important; font-size: 10px !important; }
