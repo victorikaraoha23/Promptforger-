@@ -5,6 +5,7 @@ import { generateProjectStage } from "@/lib/ai/generate";
 import { extractProjectSources, redactSensitiveText } from "@/lib/project-sources";
 import { roadmapSchema, type ArchitectureOutput, type DiscoveryOutput } from "@/lib/ai/schemas";
 import { buildRoadmapTaskPayload, type RoadmapTaskPayload } from "@/lib/ai/roadmap-payload";
+import { evaluateRoadmapQuality } from "@/lib/ai/roadmap-quality";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -75,6 +76,8 @@ export async function POST(request: Request, { params }: RouteContext) {
     });
 
     let taskPayload: RoadmapTaskPayload[] = [];
+    let qualityReport: ReturnType<typeof evaluateRoadmapQuality> | null = null;
+    let contentToCommit: Record<string, unknown> = generated.content as unknown as Record<string, unknown>;
     if (stage === "roadmap") {
       const prepared = buildRoadmapTaskPayload({
         roadmap: roadmapSchema.parse(generated.content),
@@ -84,12 +87,30 @@ export async function POST(request: Request, { params }: RouteContext) {
       });
       if (!prepared.ok) return NextResponse.json({ error: prepared.error }, { status: 422 });
       taskPayload = prepared.tasks;
+      qualityReport = evaluateRoadmapQuality({
+        ...roadmapSchema.parse(generated.content),
+        approvedContext: [
+          projectForGeneration.description,
+          previousDiscovery?.content?.projectSummary,
+          ...(requirements ?? []).map((item) => `${item.title} ${item.description}`),
+          previousArchitecture?.content?.overview,
+          previousArchitecture?.content?.deployment,
+          ...(previousArchitecture?.content?.recommendedStack ?? []).flatMap((item: { layer: string; choice: string; rationale?: string }) => [item.layer, item.choice, item.rationale]),
+          ...(previousArchitecture?.content?.components ?? []).flatMap((component: { name: string; responsibility: string; boundaries?: string[] }) => [
+            component.name,
+            component.responsibility,
+            ...(component.boundaries ?? []),
+          ]),
+        ].filter(Boolean).join("\n"),
+        approvedStack: previousArchitecture?.content?.recommendedStack?.map((item: { layer: string; choice: string }) => `${item.layer}: ${item.choice}`) ?? [],
+      });
+      contentToCommit = { ...generated.content, qualityReport };
     }
 
     const { data: committed, error: commitError } = await supabase.rpc("commit_project_generation", {
       p_project_id: projectId,
       p_kind: stage,
-      p_content: generated.content,
+      p_content: contentToCommit,
       p_answers: answers,
       p_source_version: stage === "architecture" ? previousDiscovery?.version ?? null : stage === "roadmap" ? previousArchitecture?.version ?? null : null,
       p_model: generated.model,
@@ -107,7 +128,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       );
     }
 
-    return NextResponse.json({ analysis: committed.analysis, sourceWarnings: sources.failures, publicRepositoryReadmeLoaded: Boolean(githubContext) });
+    return NextResponse.json({ analysis: committed.analysis, sourceWarnings: sources.failures, qualityReport, publicRepositoryReadmeLoaded: Boolean(githubContext) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const safeMessage = message.includes("AI planning is not configured")
