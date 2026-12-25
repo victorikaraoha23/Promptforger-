@@ -29,3 +29,22 @@ test("workspace redirects unauthenticated visitors to login", async ({ page }) =
     page.getByRole("heading", { name: /pick up where you left off/i })
   ).toBeVisible();
 });
+
+test("auth callback ignores external redirect targets", async ({ page }) => {
+  await page.goto("/auth/callback?next=https://example.org");
+  await expect(page).toHaveURL(/\/login\?error=auth$/);
+});
+
+test("AI generation endpoint rejects unauthenticated requests", async ({ request }) => {
+  const response = await request.post("/api/projects/not-a-project/generate", {
+    data: { stage: "discovery" },
+  });
+  expect(response.status()).toBe(401);
+});
+
+test("project mutation endpoint rejects unauthenticated requests", async ({ request }) => {
+  const response = await request.patch("/api/projects/not-a-project", {
+    data: { name: "Should not save" },
+  });
+  expect(response.status()).toBe(401);
+});
