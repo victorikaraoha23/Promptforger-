@@ -32,7 +32,7 @@ test("workspace redirects unauthenticated visitors to login", async ({ page }) =
 
 test("auth callback ignores external redirect targets", async ({ page }) => {
   await page.goto("/auth/callback?next=https://example.org");
-  await expect(page).toHaveURL(/\/login\?error=auth$/);
+  await expect(page).toHaveURL(/\\/login\\?auth_error=missing_confirmation_token$/);
 });
 
 test("AI generation endpoint rejects unauthenticated requests", async ({ request }) => {
@@ -84,4 +84,34 @@ test("roadmap reset endpoint rejects unauthenticated requests", async ({ request
     data: { reason: "Revise the implementation scope" },
   });
   expect(response.status()).toBe(401);
+});
+test("login exposes a resend action after an invalid or expired confirmation callback", async ({ page }) => {
+  await page.goto("/login?auth_error=confirmation_expired");
+  await expect(page.locator(".auth-error")).toContainText(/expired|already used/i);
+  await expect(page.getByRole("button", { name: /resend confirmation email/i })).toBeVisible();
+});
+
+test("resending a confirmation email gives clear feedback", async ({ page }) => {
+  await page.route("**/auth/v1/resend**", async (route) => {
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "POST, OPTIONS",
+        "access-control-allow-headers": "apikey, authorization, content-type, x-client-info",
+      } });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({}) });
+  });
+  await page.goto("/login?auth_error=confirmation_expired");
+  await page.getByLabel("Email address").fill("builder@example.com");
+  await page.getByRole("button", { name: /resend confirmation email/i }).click();
+  await expect(page.getByRole("status")).toContainText(/fresh confirmation email is on its way/i);
+});
+
+test("confirmation callback rejects malformed and external next paths", async ({ page }) => {
+  await page.goto("/auth/callback?next=%2F%2Fattacker.example");
+  await expect(page).toHaveURL(/\/login\?auth_error=missing_confirmation_token$/);
+  await page.goto("/auth/callback?next=%2F%09%2Fattacker.example");
+  await expect(page).toHaveURL(/\/login\?auth_error=missing_confirmation_token$/);
 });
