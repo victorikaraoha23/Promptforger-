@@ -463,6 +463,13 @@ export default function WorkspacePage() {
       const response = await fetch(`/api/projects/${currentProject.id}/requirements/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const result = await response.json().catch(() => null);
       if (!response.ok) { notify(result?.error ?? "Requirement could not be updated."); return; }
+      if (typeof result?.contextVersion === "number") {
+        // Update the workspace revision immediately so downstream workflow controls
+        // become stale before the background overview refresh completes.
+        setProjects((current) => current.map((project) => project.id === currentProject.id
+          ? { ...project, context_version: result.contextVersion }
+          : project));
+      }
     } catch {
       notify("The requirement change could not reach the server. Check your connection and retry.");
       return;
