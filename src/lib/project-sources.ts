@@ -1,22 +1,13 @@
 import mammoth from "mammoth";
 import { PDFParse } from "pdf-parse";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { redactSensitiveText } from "./security/redact";
 
 const MAX_TEXT_PER_FILE = 18_000;
 const MAX_TOTAL_TEXT = 65_000;
 const ALLOWED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
-export function redactSensitiveText(value: string): string {
-  return value
-    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
-    .replace(/\b(?:sk|rk|ghp|github_pat|xox[baprs]|sb_secret|vercel)_[A-Za-z0-9_-]{16,}\b/gi, "[REDACTED TOKEN]")
-    .replace(/\bsk-[A-Za-z0-9_-]{16,}\b/gi, "[REDACTED TOKEN]")
-    .replace(/\bAIza[0-9A-Za-z_-]{25,}\b/g, "[REDACTED API KEY]")
-    .replace(/\bAKIA[0-9A-Z]{16}\b/g, "[REDACTED ACCESS KEY]")
-    .replace(/\bpostgres(?:ql)?:\/\/[^:\s]+:[^@\s]+@[^\s]+/gi, "[REDACTED DATABASE URL]")
-    .replace(/(\b(?:api[_-]?key|secret|password|token|access[_-]?key)\b\s*[:=]\s*["']?)[A-Za-z0-9._~+\/-]{12,}/gi, "$1[REDACTED]")
-    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED JWT]");
-}
+export { redactSensitiveText };
 
 export async function extractProjectSources(supabase: SupabaseClient, userId: string, projectId: string) {
   const { data: files, error } = await supabase.from("project_files")

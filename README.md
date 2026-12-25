@@ -15,7 +15,7 @@ PromptForge is a planning and workflow control layer for AI-assisted software de
 - AI discovery briefs with users, workflows, suggested requirements, assumptions, risks, and clarification questions.
 - Versioned architecture proposals covering stack, components, data, integrations, security, and trade-offs.
 - Dependency-aware implementation roadmaps, atomic tasks, acceptance criteria, verification instructions, copyable coding prompts, and a complete Markdown build-plan export.
-- Task status, blockers, notes, user-reported verification evidence, calculated progress, and project activity history.
+- Task status, blockers, notes, user-reported verification evidence, calculated progress, project activity history, and a copyable project handoff summary.
 - Explicit approval gates. Architecture is tied to the discovery version it was generated from; planning versions lock after roadmap tasks exist so task history stays consistent.
 
 AI outputs are drafts until reviewed and approved. PromptForge never represents an AI-generated plan as completed implementation.

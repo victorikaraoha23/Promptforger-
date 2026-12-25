@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, ArrowRight, Check, Clipboard, Download, FileText, GitBranch, Layers3, LoaderCircle, LockKeyhole, Plus, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { buildProjectPlanMarkdown } from "@/lib/exports/markdown";
+import { buildProjectResumeMarkdown } from "@/lib/exports/resume";
 
-type Project = { id: string; name: string; description: string; source?: string };
+type Project = { id: string; name: string; description: string; source?: string; phase?: string; progress?: number };
 type Analysis = {
   id: string; kind: "discovery" | "architecture" | "roadmap"; version: number; source_version: number | null;
   content: Record<string, unknown>; answers: Record<string, string>; approved_at: string | null;
@@ -254,6 +255,28 @@ export function WorkflowPanel({
     onNotify("Implementation plan exported as Markdown.");
   }
 
+  async function copyProjectHandoff() {
+    if (!project) return;
+    const markdown = buildProjectResumeMarkdown({
+      project: { name: project.name, phase: project.phase, progress: project.progress },
+      discovery: discovery ? { projectSummary: discovery.projectSummary } : undefined,
+      architecture: architecture ? {
+        architectureStyle: architecture.architectureStyle,
+        overview: architecture.overview,
+        recommendedStack: architecture.recommendedStack,
+      } : undefined,
+      tasks,
+      dependencies,
+      activity,
+    });
+    try {
+      await navigator.clipboard.writeText(markdown);
+      onNotify("Project handoff copied. Paste it into your coding assistant to resume work.");
+    } catch {
+      onNotify("Clipboard access is unavailable in this browser.");
+    }
+  }
+
   const loading = !project || loadedProjectId !== project.id;
   if (!project) return <div className="workflow-empty"><FolderMessage section={section} onNavigate={onNavigate} /></div>;
   if (loading) return <div className="workflow-loading"><LoaderCircle size={18} /> Loading project workspace…</div>;
@@ -381,7 +404,7 @@ export function WorkflowPanel({
   if (section === "Prompt Studio") {
     return (
       <section className="workflow-section">
-        <div className="workflow-heading"><div><span className="detail-kicker">PROMPT STUDIO / CODING HANDOFF</span><h2>One focused instruction at a time.</h2><p>Copy a task prompt into Cursor, Claude Code, Copilot or another coding assistant. Every prompt is generated from your approved plan.</p></div><div className="project-detail-actions"><span className="workflow-count">{tasks.filter((task) => task.prompt).length} prompts</span><button className="secondary-btn" disabled={!tasks.length} onClick={downloadImplementationPlan}><Download size={13} /> Export build plan</button></div></div>
+        <div className="workflow-heading"><div><span className="detail-kicker">PROMPT STUDIO / CODING HANDOFF</span><h2>One focused instruction at a time.</h2><p>Copy a task prompt into Cursor, Claude Code, Copilot or another coding assistant. Every prompt is generated from your approved plan.</p></div><div className="project-detail-actions"><span className="workflow-count">{tasks.filter((task) => task.prompt).length} prompts</span><button className="secondary-btn" onClick={() => void copyProjectHandoff()}><Clipboard size={13} /> Copy handoff</button><button className="secondary-btn" disabled={!tasks.length} onClick={downloadImplementationPlan}><Download size={13} /> Export build plan</button></div></div>
         {tasks.filter((task) => task.prompt).length ? <div className="workflow-prompt-list">{tasks.filter((task) => task.prompt).map((task, index) => <article className="workflow-prompt" key={task.id}><div className="workflow-paper-top"><span>PROMPT / {String(index + 1).padStart(2, "0")}</span><span>{task.phase}</span></div><h3>{task.title}</h3><p>{task.description}</p><pre>{task.prompt}</pre><div className="workflow-actions"><span className="workflow-muted">{task.status.replaceAll("_", " ")}</span><button className="primary-btn" onClick={() => copyPrompt(task.prompt)}><Clipboard size={13} /> Copy prompt</button></div></article>)}</div> : <EmptyStage title="No coding prompts yet" body="Generate the roadmap to create prompts with context, constraints and verification criteria." actionLabel="Open planning" onAction={() => onNavigate("Planning")} />}
       </section>
     );
