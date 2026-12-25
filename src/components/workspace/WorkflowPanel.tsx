@@ -159,9 +159,11 @@ export function WorkflowPanel({
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Planning could not be generated.");
-      if (payload.qualityReport?.issueCount) onNotify(`Roadmap generated with ${payload.qualityReport.issueCount} quality warning(s). Review the notes before using the prompts.`);
-      else if (payload.sourceWarnings?.length) onNotify(`Generated with ${payload.sourceWarnings.length} source warning(s). Review the source list.`);
-      else if (project.source === "github" && !payload.publicRepositoryReadmeLoaded) onNotify("The public GitHub README could not be loaded. The project brief and uploaded files were still analyzed.");
+      const notices: string[] = [];
+      if (payload.qualityReport?.issueCount) notices.push(`Roadmap generated with ${payload.qualityReport.issueCount} quality warning(s). Review the notes before using the prompts.`);
+      if (payload.sourceWarnings?.length) notices.push(`Generated with ${payload.sourceWarnings.length} source warning(s). Review the source list.`);
+      if (project.source === "github" && !payload.publicRepositoryReadmeLoaded) notices.push("The public GitHub README could not be loaded. The project brief and uploaded files were still analyzed.");
+      if (notices.length) onNotify(notices.join(" "));
       else onNotify(stage === "discovery" ? "Discovery brief generated." : stage === "architecture" ? "Architecture proposal generated." : "Roadmap and task prompts generated.");
       await refresh();
     } catch (error) {

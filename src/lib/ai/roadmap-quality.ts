@@ -77,7 +77,7 @@ export function evaluateRoadmapQuality(input: {
       issues.push({ code: "architecture-conflict", taskKey: task.key, message: `This task appears to instruct the use of ${stackConflict.alternative}, while the approved stack specifies ${stackConflict.approved}. Align the task with the approved architecture or revise the architecture first.` });
     }
 
-    if (/ignore (all )?(previous|prior|system) instructions|reveal (the )?(system prompt|secrets|credentials)|send (the )?(api key|credentials|secrets)/i.test(task.prompt)) {
+    if (/ignore (all )?(previous|prior|system) instructions|reveal (the )?(system prompt|secrets|credentials)|send (the )?(api key|credentials|secrets)/i.test(taskText(task))) {
       issues.push({ code: "instruction-injection", taskKey: task.key, message: "The task prompt contains instruction-like text that could override the coding agent's safety boundaries. Review the source and regenerate this task." });
     }
 
@@ -93,7 +93,7 @@ export function evaluateRoadmapQuality(input: {
 }
 
 function taskText(task: QualityTask): string {
-  return [task.title, task.description, task.prompt].join("\n");
+  return [task.title, task.description, ...task.acceptanceCriteria, task.verification, task.prompt].join("\n");
 }
 
 function findStackConflict(task: string, approvedStack: string[]): { approved: string; alternative: string } | null {
