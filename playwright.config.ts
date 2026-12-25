@@ -26,7 +26,7 @@ export default defineConfig({
         process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://example.supabase.co",
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
         process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "sb_publishable_ci_placeholder",
-      CI: process.env.CI ?? "",
+      CI: "true",
       PROMPTFORGE_TEST_AI: process.env.PROMPTFORGE_TEST_AI ?? "true",
       PORT: String(port),
     },

@@ -60,14 +60,14 @@ test.describe("authenticated project workflow", () => {
       await page.getByRole("button", { name: "Tasks & Progress", exact: true }).click();
       const firstTaskTitle = "Persist project context and ownership";
       const status = page.getByLabel(`Status for ${firstTaskTitle}`);
-      await expect(status).toHaveValue("todo");
-      await status.selectOption("ready");
       await expect(status).toHaveValue("ready");
+      await status.selectOption("in_progress");
+      await expect(status).toHaveValue("in_progress");
 
       // Reload to prove the task status was committed to Supabase, not just local component state.
       await page.reload();
       await page.getByRole("button", { name: "Tasks & Progress", exact: true }).click();
-      await expect(page.getByLabel(`Status for ${firstTaskTitle}`)).toHaveValue("ready");
+      await expect(page.getByLabel(`Status for ${firstTaskTitle}`)).toHaveValue("in_progress");
 
       await page.getByRole("button", { name: "Prompt Studio", exact: true }).click();
       await expect(page.getByText("One focused instruction at a time.")).toBeVisible();
