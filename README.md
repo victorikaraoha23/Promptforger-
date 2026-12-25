@@ -14,7 +14,7 @@ PromptForge is a planning and workflow control layer for AI-assisted software de
 - Public GitHub README import. Private GitHub repository access is not included.
 - AI discovery briefs with users, workflows, suggested requirements, assumptions, risks, and clarification questions.
 - Versioned architecture proposals covering stack, components, data, integrations, security, and trade-offs.
-- Dependency-aware implementation roadmaps, atomic tasks, acceptance criteria, verification instructions, and copyable coding prompts.
+- Dependency-aware implementation roadmaps, atomic tasks, acceptance criteria, verification instructions, copyable coding prompts, and a complete Markdown build-plan export.
 - Task status, blockers, notes, user-reported verification evidence, calculated progress, and project activity history.
 - Explicit approval gates. Architecture is tied to the discovery version it was generated from; planning versions lock after roadmap tasks exist so task history stays consistent.
 
@@ -22,7 +22,7 @@ AI outputs are drafts until reviewed and approved. PromptForge never represents 
 
 ## Run locally
 
-Requirements: Node.js 22 or newer and npm.
+Requirements: Node.js 22.6 or newer and npm.
 
 ```bash
 npm ci
@@ -81,6 +81,7 @@ Vercel production, preview, and development environments have `NEXT_PUBLIC_SUPAB
 ```bash
 npm run lint
 npm run typecheck
+npm run test:unit
 npm run build
 npm run test:e2e
 # or run the local quality gate

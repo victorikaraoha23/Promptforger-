@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, ArrowRight, Check, Clipboard, FileText, GitBranch, Layers3, LoaderCircle, LockKeyhole, Plus, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
+import { Activity, ArrowRight, Check, Clipboard, Download, FileText, GitBranch, Layers3, LoaderCircle, LockKeyhole, Plus, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { buildProjectPlanMarkdown } from "@/lib/exports/markdown";
 
 type Project = { id: string; name: string; description: string; source?: string };
 type Analysis = {
@@ -229,6 +230,30 @@ export function WorkflowPanel({
     catch { onNotify("Clipboard access is unavailable in this browser."); }
   }
 
+  function downloadImplementationPlan() {
+    if (!project || !tasks.length) return;
+    const markdown = buildProjectPlanMarkdown({
+      project: { name: project.name, description: project.description },
+      discovery,
+      discoveryAnswers: analyses.discovery?.answers,
+      architecture,
+      roadmap,
+      tasks,
+      dependencies,
+    });
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const filename = project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "promptforge-project";
+    link.href = url;
+    link.download = `${filename}-implementation-plan.md`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    onNotify("Implementation plan exported as Markdown.");
+  }
+
   const loading = !project || loadedProjectId !== project.id;
   if (!project) return <div className="workflow-empty"><FolderMessage section={section} onNavigate={onNavigate} /></div>;
   if (loading) return <div className="workflow-loading"><LoaderCircle size={18} /> Loading project workspace…</div>;
@@ -356,7 +381,7 @@ export function WorkflowPanel({
   if (section === "Prompt Studio") {
     return (
       <section className="workflow-section">
-        <div className="workflow-heading"><div><span className="detail-kicker">PROMPT STUDIO / CODING HANDOFF</span><h2>One focused instruction at a time.</h2><p>Copy a task prompt into Cursor, Claude Code, Copilot or another coding assistant. Every prompt is generated from your approved plan.</p></div><span className="workflow-count">{tasks.filter((task) => task.prompt).length} prompts</span></div>
+        <div className="workflow-heading"><div><span className="detail-kicker">PROMPT STUDIO / CODING HANDOFF</span><h2>One focused instruction at a time.</h2><p>Copy a task prompt into Cursor, Claude Code, Copilot or another coding assistant. Every prompt is generated from your approved plan.</p></div><div className="project-detail-actions"><span className="workflow-count">{tasks.filter((task) => task.prompt).length} prompts</span><button className="secondary-btn" disabled={!tasks.length} onClick={downloadImplementationPlan}><Download size={13} /> Export build plan</button></div></div>
         {tasks.filter((task) => task.prompt).length ? <div className="workflow-prompt-list">{tasks.filter((task) => task.prompt).map((task, index) => <article className="workflow-prompt" key={task.id}><div className="workflow-paper-top"><span>PROMPT / {String(index + 1).padStart(2, "0")}</span><span>{task.phase}</span></div><h3>{task.title}</h3><p>{task.description}</p><pre>{task.prompt}</pre><div className="workflow-actions"><span className="workflow-muted">{task.status.replaceAll("_", " ")}</span><button className="primary-btn" onClick={() => copyPrompt(task.prompt)}><Clipboard size={13} /> Copy prompt</button></div></article>)}</div> : <EmptyStage title="No coding prompts yet" body="Generate the roadmap to create prompts with context, constraints and verification criteria." actionLabel="Open planning" onAction={() => onNavigate("Planning")} />}
       </section>
     );
