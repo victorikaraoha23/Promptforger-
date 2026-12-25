@@ -920,7 +920,7 @@ body {
 }
 
 .app-shell button:disabled,
-.app-shell input:disabled,
+.app-shell input:disabled:not([type="file"]),
 .app-shell textarea:disabled,
 .app-shell select:disabled {
   cursor: not-allowed;
