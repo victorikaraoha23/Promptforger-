@@ -60,9 +60,11 @@ Complete one phase at a time. Each phase has a written scope, acceptance criteri
 **Gate:** prompts are individually actionable and consistent with approved decisions.
 
 ## Phase 8 — Prompt quality assurance
-- Add deterministic completeness, scope, dependency, contradiction, and schema checks.
-- Add representative AI evaluation fixtures.
-**Gate:** quality checks catch known malformed and incomplete prompts.
+- [x] Add deterministic completeness, scope, dependency, contradiction, and schema checks.
+- [x] Add representative AI evaluation fixtures for good and deliberately defective roadmaps.
+- [x] Persist the advisory quality report with the roadmap and surface warnings in Planning before prompts are copied.
+- [ ] Expand the fixture corpus using anonymized real model outputs and track false-positive rates.
+**Gate:** quality checks catch known malformed and incomplete prompts without silently rewriting model output.
 
 ## Phase 9 — Coding workspace and progress
 - Implement task board, prompt viewer, copy/export, statuses, blockers, notes, and evidence.

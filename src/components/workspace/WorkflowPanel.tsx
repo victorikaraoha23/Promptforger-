@@ -41,7 +41,7 @@ type Architecture = {
   tradeoffs: Array<{ decision: string; rationale: string; alternative: string }>;
   openDecisions: string[];
 };
-type Roadmap = { phases: Array<{ key: string; title: string; objective: string }>; tasks: Array<{ key: string; phaseKey: string; title: string }> };
+type Roadmap = { phases: Array<{ key: string; title: string; objective: string }>; tasks: Array<{ key: string; phaseKey: string; title: string }>; qualityReport?: { issueCount: number; issues: Array<{ code: string; taskKey: string; message: string }> } };
 type TaskDraft = { blocker: string; notes: string; evidence: string };
 
 const statusOptions = [
@@ -159,7 +159,8 @@ export function WorkflowPanel({
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Planning could not be generated.");
-      if (payload.sourceWarnings?.length) onNotify(`Generated with ${payload.sourceWarnings.length} source warning(s). Review the source list.`);
+      if (payload.qualityReport?.issueCount) onNotify(`Roadmap generated with ${payload.qualityReport.issueCount} quality warning(s). Review the notes before using the prompts.`);
+      else if (payload.sourceWarnings?.length) onNotify(`Generated with ${payload.sourceWarnings.length} source warning(s). Review the source list.`);
       else if (project.source === "github" && !payload.publicRepositoryReadmeLoaded) onNotify("The public GitHub README could not be loaded. The project brief and uploaded files were still analyzed.");
       else onNotify(stage === "discovery" ? "Discovery brief generated." : stage === "architecture" ? "Architecture proposal generated." : "Roadmap and task prompts generated.");
       await refresh();
@@ -378,6 +379,7 @@ export function WorkflowPanel({
         {roadmap ? <article className="workflow-paper">
           <div className="workflow-paper-top"><span>ROADMAP / V{analyses.roadmap.version}</span><span>{tasks.length} TASKS SAVED</span></div>
           <div className="workflow-phase-list">{roadmap.phases.map((phase, index) => <div className="workflow-phase" key={phase.key}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{phase.title}</strong><p>{phase.objective}</p><small>{tasks.filter((task) => task.phase === phase.title).length} tasks</small></div></div>)}</div>
+          {roadmap.qualityReport?.issueCount ? <div className="workflow-gate"><div><strong>{roadmap.qualityReport.issueCount} roadmap quality warning(s)</strong><ul>{roadmap.qualityReport.issues.map((issue, index) => <li key={`${issue.taskKey}-${issue.code}-${index}`}><b>{issue.taskKey}:</b> {issue.message}</li>)}</ul><small>These checks are deterministic heuristics, not proof that the plan is correct. Review the flagged tasks before copying their prompts.</small></div></div> : null}
           <div className="workflow-actions"><span className="workflow-muted">Your roadmap is saved. Track tasks and progress in the next section.</span><button className="primary-btn" onClick={() => onNavigate("Tasks & Progress")}>Open task board <ArrowRight size={13} /></button></div>
         </article> : architectureApproved ? <EmptyStage title="No implementation roadmap yet" body="Generate the first ordered set of phases and coding tasks from your approved architecture." /> : null}
       </section>
