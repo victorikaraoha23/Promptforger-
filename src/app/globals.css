@@ -835,3 +835,133 @@ body {
 .workflow-archive > .workflow-list-item details { margin-top:8px; }
 .workflow-archive > .workflow-list-item details summary { cursor:pointer; color:#735a82; font-size:10px; }
 .workflow-archive pre { max-height:260px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+
+
+/* Workspace interaction and form contrast: keep the app's light editorial
+   surfaces independent from the dark browser color-scheme declared at :root. */
+.app-shell {
+  --ink: #34243d;
+  --paper: #fffdf7;
+  --muted: #786d77;
+  color-scheme: light;
+}
+
+.app-shell input,
+.app-shell textarea,
+.app-shell select,
+.app-shell button {
+  color-scheme: light;
+}
+
+.app-shell input:not([type="file"]),
+.app-shell textarea,
+.app-shell select {
+  color: #34243d;
+  background-color: #fffdf7;
+  caret-color: #735a82;
+}
+
+.app-shell input::placeholder,
+.app-shell textarea::placeholder {
+  color: #948894;
+  opacity: 1;
+}
+
+.app-shell input:-webkit-autofill,
+.app-shell input:-webkit-autofill:hover,
+.app-shell input:-webkit-autofill:focus,
+.app-shell textarea:-webkit-autofill {
+  -webkit-text-fill-color: #34243d;
+  box-shadow: 0 0 0 1000px #fffdf7 inset;
+  transition: background-color 9999s ease-out;
+}
+
+.intake-modal .intake-fields input:not([type="file"]),
+.intake-modal .intake-fields textarea,
+.project-edit-modal .intake-fields input:not([type="file"]),
+.project-edit-modal .intake-fields textarea {
+  min-width: 0;
+  border: 1px solid #cfc5d0;
+  border-radius: 7px;
+  color: #34243d;
+  background: #fffdf7;
+  -webkit-text-fill-color: #34243d;
+  font-family: "Avenir Next", Avenir, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.55;
+  box-shadow: 0 1px 2px rgba(48,34,56,.035);
+}
+
+.intake-modal .intake-fields input:not([type="file"]) {
+  height: 48px;
+  padding: 0 13px;
+  font-weight: 600;
+}
+
+.intake-modal .intake-fields textarea,
+.project-edit-modal .intake-fields textarea {
+  padding: 12px 13px;
+}
+
+.intake-modal .intake-fields input:focus,
+.intake-modal .intake-fields textarea:focus,
+.project-edit-modal .intake-fields input:focus,
+.project-edit-modal .intake-fields textarea:focus {
+  border-color: #80668c;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(128,102,140,.14);
+}
+
+.intake-modal .intake-fields input::placeholder,
+.intake-modal .intake-fields textarea::placeholder {
+  color: #9b909a;
+  -webkit-text-fill-color: #9b909a;
+  font-weight: 400;
+}
+
+.app-shell button:disabled,
+.app-shell input:disabled:not([type="file"]),
+.app-shell textarea:disabled,
+.app-shell select:disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
+
+.app-shell button:focus-visible,
+.app-shell a:focus-visible,
+.app-shell input:focus-visible,
+.app-shell textarea:focus-visible,
+.app-shell select:focus-visible {
+  outline: 2px solid #80668c;
+  outline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .intake-modal .dialog-header { margin-bottom: 17px; }
+  .intake-modal .intake-fields { gap: 14px; }
+  .intake-modal .intake-fields input:not([type="file"]) { height: 50px; }
+  .intake-actions { position: sticky; bottom: -18px; padding: 12px 0 2px; background: #fffdf7; }
+}
+
+/* Functional command search and in-product guidance. */
+.command-palette { width: min(560px, 100%); }
+.command-search-field { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 10px; background: #191724; color: var(--muted); }
+.command-search-field input { width: 100%; min-width: 0; height: 46px; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 12px; }
+.command-search-field input:focus-visible { outline: 0; }
+.command-results { display: grid; max-height: min(390px, 52vh); gap: 4px; overflow: auto; }
+.command-results > button { display: flex; min-height: 43px; align-items: center; gap: 10px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); text-align: left; }
+.command-results > button:hover { border-color: var(--line); background: rgba(255,255,255,.045); color: var(--text); }
+.command-results > button > span { flex: 1; color: var(--text); font-size: 11px; }
+.command-results > button > small { color: var(--subtle); font-size: 9px; }
+.command-empty { padding: 20px 10px; color: var(--muted); font-size: 11px; text-align: center; }
+.command-footer { display: flex; align-items: center; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--subtle); font-size: 9px; }
+.command-footer kbd { margin-left: auto; padding: 3px 6px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--muted); }
+.help-dialog { width: min(520px, 100%); }
+.help-steps { display: grid; gap: 6px; margin-top: 12px; }
+.help-steps button { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.025); text-align: left; }
+.help-steps button:hover { border-color: rgba(167,139,250,.4); background: var(--violet-soft); }
+.help-steps button > span { color: var(--violet); font: 11px ui-monospace, monospace; }
+.help-steps button > div { display: grid; flex: 1; gap: 4px; }
+.help-steps strong { color: var(--text); font-size: 11px; }
+.help-steps small { color: var(--muted); font-size: 10px; line-height: 1.45; }
+.help-boundary { display: flex; align-items: center; gap: 7px; margin: 14px 0 0 !important; color: var(--subtle) !important; font-size: 10px !important; }
