@@ -251,7 +251,7 @@ h1, h2, h3, p { margin-top: 0; }
 }
 
 .dialog-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(8,7,13,.72); backdrop-filter: blur(9px); animation: dialog-fade .16s ease-out; }
-.dialog-content { position: fixed; z-index: 51; top: 50%; left: 50%; transform: translate(-50%,-50%); max-height: min(88vh, 720px); overflow-y: auto; outline: none; }
+.dialog-content { box-sizing: border-box; position: fixed; z-index: 51; top: 50%; left: 50%; width: min(560px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: min(calc(100dvh - 32px), 720px); transform: translate(-50%,-50%); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; -webkit-overflow-scrolling: touch; outline: none; }
 .dialog-content:focus { outline: none; }
 .dialog-header { display: grid; gap: 8px; margin-bottom: 20px; }
 .dialog-title { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.04em; }
@@ -267,7 +267,7 @@ h1, h2, h3, p { margin-top: 0; }
 @media (max-width: 480px) { .preview-badge { margin-left: 0; } }
 
 /* Project intake */
-.intake-modal { width: min(560px, calc(100vw - 28px)); padding: 26px; }
+.intake-modal { width: min(560px, calc(100vw - 32px)); max-height: min(calc(100dvh - 32px), 720px); padding: 26px; }
 .intake-progress { height: 4px; margin: 2px 0 8px; overflow: hidden; border-radius: 9px; background: rgba(255,255,255,.08); }
 .intake-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,var(--violet),var(--lime)); transition: width .2s ease; }
 .intake-modal .dialog-header { gap: 11px; margin-bottom: 22px; }
@@ -965,3 +965,21 @@ body {
 .help-steps strong { color: var(--text); font-size: 11px; }
 .help-steps small { color: var(--muted); font-size: 10px; line-height: 1.45; }
 .help-boundary { display: flex; align-items: center; gap: 7px; margin: 14px 0 0 !important; color: var(--subtle) !important; font-size: 10px !important; }
+
+
+/* All dialogs remain inside the viewport; overflow stays within the dialog. */
+.dialog-content > .modal-actions,
+.dialog-content > .intake-actions {
+  position: sticky; z-index: 2; bottom: -1px; flex: 0 0 auto;
+  padding: 12px 0 2px; background: #fffdf7;
+}
+.dialog-content :is(input, textarea, select, button) { min-width: 0; max-width: 100%; }
+.dialog-content textarea { max-height: min(34vh, 260px); }
+@supports (height: 100dvh) { .dialog-content { max-height: min(calc(100dvh - 32px), 720px); } }
+@media (max-width: 520px) {
+  .dialog-content { width: calc(100vw - 24px); max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: 20px 16px; border-radius: 10px; }
+  .dialog-content > .modal-actions, .dialog-content > .intake-actions { bottom: -1px; gap: 8px; }
+  .dialog-content > .modal-actions > button, .dialog-content > .intake-actions > button { min-height: 42px; }
+}
+.required-label { color: #a64c3d; font-size: 9px; font-weight: 700; }
+.field-error { display: block; margin-top: 5px; color: #a64c3d; font-size: 10px; line-height: 1.4; }

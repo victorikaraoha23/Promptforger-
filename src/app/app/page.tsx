@@ -232,14 +232,15 @@ export default function WorkspacePage() {
   async function createProject() {
     if (creatingProject) return;
     const name = projectName.trim();
-    if (!name) return;
+    const description = projectDescription.trim();
+    if (!name || description.length < 30) return;
     setCreatingProject(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { notify("Your session expired. Sign in again."); return; }
       const { data, error } = await supabase.from("projects").insert({
         owner_id: user.id, name,
-        description: projectDescription.trim() || "A new idea, ready to become a well-planned build.",
+        description,
         source: sourceType, github_url: githubUrl.trim() || null, stack: [], progress: 0, phase: "Project discovery",
       }).select("*").single();
       if (error || !data) { notify(error?.message ?? "Project could not be created."); return; }
@@ -929,7 +930,7 @@ export default function WorkspacePage() {
               <div><label htmlFor="project-name">Project name</label><input id="project-name" autoFocus maxLength={80} placeholder="e.g. A marketplace for local makers" value={projectName} onChange={(event) => setProjectName(event.target.value)} /></div>
               {sourceType === "github" ? <div><label htmlFor="github-url">GitHub repository URL</label><input id="github-url" type="url" placeholder="https://github.com/owner/repository" value={githubUrl} onChange={(event) => setGithubUrl(event.target.value)} /><small className="field-hint">Public repository README files are imported for analysis. Private repository access is not enabled in this MVP.</small></div> : null}
               {sourceType === "files" ? <div><label htmlFor="project-files">Select project documents</label><input id="project-files" type="file" multiple accept=".md,.txt,.pdf,.docx,.json,.yaml,.yml,.ts,.tsx,.js,.jsx,.py,.png,.jpg,.jpeg,.webp" onChange={(event) => setSelectedFiles(Array.from(event.target.files ?? []))} /><small className="field-hint">Files are stored privately and sent to AI Gateway when you generate a plan. Do not upload credentials, private keys or customer data. Maximum 25 MB per file.</small>{selectedFiles.length ? <div className="selected-files">{selectedFiles.map((file) => <span key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024).toFixed(0)} KB</span>)}</div> : null}</div> : null}
-              <div><label htmlFor="project-description">{sourceType === "readme" ? "Paste your README or specification" : "What are you building?"} <span className="optional-label">(optional)</span></label><textarea id="project-description" rows={5} maxLength={12000} placeholder={sourceType === "readme" ? "Paste your README, product requirements, or technical specification…" : "Describe the problem, intended users, and what the product should do…"} value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /><small className="field-hint">{projectDescription.length.toLocaleString()} / 12,000 characters</small></div>
+              <div><label htmlFor="project-description">{sourceType === "readme" ? "README, specification or project brief" : "Project description"} <span className="required-label">(required)</span></label><textarea id="project-description" rows={5} minLength={30} maxLength={12000} required aria-describedby="project-description-hint" placeholder={sourceType === "readme" ? "Paste your README or explain the product, its users and what it should do…" : "Explain what you are building, who it is for, the problem it solves and the key outcome you want…"} value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /><small id="project-description-hint" className="field-hint">{projectDescription.length.toLocaleString()} / 12,000 characters · At least 30 characters. A name alone does not give the AI enough context to create a reliable plan.</small>{projectDescription.trim().length > 0 && projectDescription.trim().length < 30 ? <small className="field-error">Add {30 - projectDescription.trim().length} more characters to continue.</small> : null}</div>
             </div>
           ) : null}
 
@@ -939,14 +940,14 @@ export default function WorkspacePage() {
               <div className="review-row"><span>Project name</span><strong>{projectName.trim()}</strong></div>
               {githubUrl ? <div className="review-row"><span>Repository</span><strong className="review-value">{githubUrl}</strong></div> : null}
               {selectedFiles.length ? <div className="review-row"><span>Selected files</span><strong>{selectedFiles.length} file(s) selected</strong></div> : null}
-              <div className="review-description"><span>Project context</span><p>{projectDescription.trim() || "No additional context supplied."}</p></div>
+              <div className="review-description"><span>Project description</span><p>{projectDescription.trim()}</p></div>
               <div className="preview-notice"><ShieldCheck size={16} /><span>This creates a private, persistent workspace. Uploaded source files stay private and are analyzed only when you request it.</span></div>
             </div>
           ) : null}
 
           <div className="modal-actions intake-actions">
             {intakeStep > 1 ? <Button variant="secondary" onClick={() => setIntakeStep((step) => step - 1)}>Back</Button> : <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>}
-            {intakeStep < 3 ? <Button variant="primary" disabled={intakeStep === 2 && (!projectName.trim() || (sourceType === "github" && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(githubUrl.trim())))} onClick={() => setIntakeStep((step) => step + 1)}>Continue <ArrowRight size={13} /></Button> : <Button variant="primary" disabled={creatingProject} onClick={createProject}>{creatingProject ? "Creating workspace…" : "Create workspace"} <Check size={14} /></Button>}
+            {intakeStep < 3 ? <Button variant="primary" disabled={intakeStep === 2 && (!projectName.trim() || projectDescription.trim().length < 30 || (sourceType === "github" && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(githubUrl.trim())))} onClick={() => setIntakeStep((step) => step + 1)}>Continue <ArrowRight size={13} /></Button> : <Button variant="primary" disabled={creatingProject} onClick={createProject}>{creatingProject ? "Creating workspace…" : "Create workspace"} <Check size={14} /></Button>}
           </div>
         </DialogContent>
       </Dialog>
