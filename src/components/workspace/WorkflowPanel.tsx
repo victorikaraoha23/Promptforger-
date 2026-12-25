@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowRight, Check, Clipboard, Download, FileText, GitBranch, Layers3, LoaderCircle, LockKeyhole, Plus, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { buildProjectPlanMarkdown } from "@/lib/exports/markdown";
@@ -73,7 +73,8 @@ export function WorkflowPanel({
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [roadmapArchives, setRoadmapArchives] = useState<RoadmapArchive[]>([]);
   const [archiveSnapshots, setArchiveSnapshots] = useState<Record<string, NonNullable<RoadmapArchive["snapshot"]>>>({});
-  const [archiveLoadingId, setArchiveLoadingId] = useState<string | null>(null);
+  const [archiveLoadingIds, setArchiveLoadingIds] = useState<Record<string, boolean>>({});
+  const archiveLoadingIdsRef = useRef(new Set<string>());
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [requirements, setRequirements] = useState<Array<{ title: string }>>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -122,7 +123,7 @@ export function WorkflowPanel({
     }])));
     setAnswers(latest.discovery?.answers ?? {});
     setLoadedProjectId(projectId);
-  }, [onNotify]);
+  }, [onNotify, setTaskDrafts]);
 
   const refresh = useCallback(async () => {
     if (!project) return;
@@ -185,8 +186,9 @@ export function WorkflowPanel({
   }
 
   async function loadArchiveSnapshot(archiveId: string) {
-    if (!project || archiveSnapshots[archiveId] || archiveLoadingId) return;
-    setArchiveLoadingId(archiveId);
+    if (!project || archiveSnapshots[archiveId] || archiveLoadingIdsRef.current.has(archiveId)) return;
+    archiveLoadingIdsRef.current.add(archiveId);
+    setArchiveLoadingIds((current) => ({ ...current, [archiveId]: true }));
     try {
       const { data, error } = await supabase.from("project_roadmap_archives").select("snapshot")
         .eq("project_id", project.id).eq("id", archiveId).maybeSingle();
@@ -195,7 +197,12 @@ export function WorkflowPanel({
     } catch (error) {
       onNotify(error instanceof Error ? error.message : "Archived roadmap details could not be loaded.");
     } finally {
-      setArchiveLoadingId(null);
+      archiveLoadingIdsRef.current.delete(archiveId);
+      setArchiveLoadingIds((current) => {
+        const next = { ...current };
+        delete next[archiveId];
+        return next;
+      });
     }
   }
 
@@ -444,7 +451,7 @@ export function WorkflowPanel({
             }}>
               <summary><span>ROADMAP / V{archive.roadmap_version}</span><span>{archive.completed_task_count}/{archive.task_count} complete · {new Date(archive.created_at).toLocaleDateString()}</span></summary>
               <p className="workflow-muted">{archive.reason}</p>
-              {!snapshot ? <p className="workflow-muted">{archiveLoadingId === archive.id ? "Loading archived work…" : "Open to load archived phases, tasks, prompts and evidence."}</p> : <>
+              {!snapshot ? <p className="workflow-muted">{archiveLoadingIds[archive.id] ? "Loading archived work…" : "Open to load archived phases, tasks, prompts and evidence."}</p> : <>
                 {snapshot.roadmap?.content?.phases?.length ? <div className="workflow-phase-list">{snapshot.roadmap.content.phases.map((phase, index) => <div className="workflow-phase" key={phase.key}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{phase.title}</strong><p>{phase.objective}</p></div></div>)}</div> : null}
                 {(snapshot.tasks ?? []).map((task) => <div className="workflow-list-item" key={task.id}>
                   <strong>{task.title}</strong><small>{task.phase} · {task.status.replaceAll("_", " ")} · {task.priority}</small>
