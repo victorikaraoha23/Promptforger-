@@ -221,8 +221,8 @@ export default function WorkspacePage() {
           <div className="page-heading">
             <div>
               <div className="eyebrow"><span className="eyebrow-dot" /> YOUR DEVELOPMENT, WITH DIRECTION <span className="preview-badge">DESIGN PREVIEW · SAMPLE DATA</span></div>
-              <h1>{isOverview ? "Make the next step obvious." : activeNav}</h1>
-              <p>{isOverview ? "A working plan for turning a product idea into clear, reviewable implementation steps." : activeNav === "Projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Prompt Studio" ? "Reusable instructions for more consistent AI-assisted development." : activeNav === "Requirements" ? "Clarify the product, its users, constraints and open questions." : activeNav === "Architecture" ? "Review system boundaries and technical decisions before implementation." : activeNav === "Planning" ? "Shape the approved direction into phases, tasks and dependencies." : activeNav === "Tasks & Progress" ? "Track what is ready, underway, blocked and supported by evidence." : activeNav === "Settings" ? "Workspace preferences and account controls." : "A running history of the decisions and progress across your workspace."}</p>
+              <h1>{isOverview ? "Make the next step obvious." : activeNav === "Project detail" ? currentProject?.name ?? "Project workspace" : activeNav}</h1>
+              <p>{isOverview ? "A working plan for turning a product idea into clear, reviewable implementation steps." : activeNav === "Project detail" ? "A single place to understand the brief, see the current state and decide what comes next." : activeNav === "Projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Prompt Studio" ? "Reusable instructions for more consistent AI-assisted development." : activeNav === "Requirements" ? "Clarify the product, its users, constraints and open questions." : activeNav === "Architecture" ? "Review system boundaries and technical decisions before implementation." : activeNav === "Planning" ? "Shape the approved direction into phases, tasks and dependencies." : activeNav === "Tasks & Progress" ? "Track what is ready, underway, blocked and supported by evidence." : activeNav === "Settings" ? "Workspace preferences and account controls." : "A running history of the decisions and progress across your workspace."}</p>
             </div>
             <Button variant="primary" onClick={() => setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> New project</Button>
           </div>
@@ -241,7 +241,7 @@ export default function WorkspacePage() {
                   <div className="panel-head"><div><h2>Projects on the workbench</h2><p>Pick up a plan or start shaping a new idea.</p></div><button className="text-link" onClick={() => setActiveNav("Projects")}>All projects <ArrowRight size={13} /></button></div>
                   <div className="project-list">
                     {projects.slice(0, 4).map((project, index) => (
-                      <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.name); notify(`Opened ${project.name} workspace.`); }}>
+                      <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.name); setActiveNav("Project detail"); }}>
                         <span className="project-icon">{index === 0 ? <FileText size={17} /> : index === 1 ? <Layers3 size={17} /> : <Compass size={17} />}</span>
                         <span className="project-info"><strong>{project.name}</strong><small>{project.phase} · {project.updated}</small></span>
                         <span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span>
@@ -288,7 +288,65 @@ export default function WorkspacePage() {
             <section className="panel">
               <div className="panel-head"><div><h2>All projects</h2><p>Select a project to continue its development plan.</p></div><span className="status">{projects.length} projects</span></div>
               <div className="project-list">
-                {projects.map((project) => <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.name); notify(`Selected ${project.name}. Project detail view is the next build milestone.`); }}><span className="project-icon"><FolderKanban size={17} /></span><span className="project-info"><strong>{project.name}</strong><small>{project.description}</small></span><span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span><ChevronRight size={15} /></button>)}
+                {projects.map((project) => <button className="project-row" key={project.id} onClick={() => { setActiveProject(project.name); setActiveNav("Project detail"); }}><span className="project-icon"><FolderKanban size={17} /></span><span className="project-info"><strong>{project.name}</strong><small>{project.description}</small></span><span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span><ChevronRight size={15} /></button>)}
+              </div>
+            </section>
+          ) : activeNav === "Project detail" ? (
+            <section className="project-detail">
+              <div className="project-detail-top">
+                <button className="text-link" onClick={() => setActiveNav("Projects")}><ArrowRight size={13} className="back-arrow" /> All projects</button>
+                <span className="detail-preview-label">PROJECT WORKSPACE · PREVIEW</span>
+              </div>
+              <div className="project-detail-hero">
+                <div className="project-detail-identity">
+                  <span className="project-detail-mark"><FolderKanban size={22} /></span>
+                  <div>
+                    <div className="eyebrow">PROJECT / {String(currentProject?.id ?? 0).padStart(3, "0")}</div>
+                    <h2>{currentProject?.name ?? "Your project"}</h2>
+                    <p>{currentProject?.phase ?? "Project discovery"} <span>·</span> {currentProject?.updated ?? "No recent activity"}</p>
+                  </div>
+                </div>
+                <span className="status">{currentProject?.progress === 100 ? "Complete" : currentProject?.progress ? "In progress" : "Not started"}</span>
+              </div>
+
+              <div className="project-detail-grid">
+                <div className="project-detail-main">
+                  <article className="detail-paper-card">
+                    <div className="detail-card-heading"><div><span className="detail-kicker">01 / PROJECT BRIEF</span><h3>What you are building</h3></div><FileText size={17} /></div>
+                    <p className="detail-brief">{currentProject?.description || "No project brief has been added yet."}</p>
+                    <div className="detail-card-footer"><span>PROJECT CONTEXT</span><span>{currentProject?.source ? ({idea:"New idea",readme:"README / specification",github:"GitHub repository",files:"Project files"} as Record<string,string>)[currentProject.source] ?? "Project input" : "Existing project"}</span></div>
+                  </article>
+
+                  <article className="detail-paper-card">
+                    <div className="detail-card-heading"><div><span className="detail-kicker">02 / BUILD STATUS</span><h3>Where things stand</h3></div><Activity size={17} /></div>
+                    <div className="detail-progress-row"><strong>{currentProject?.progress ?? 0}%</strong><span>Recorded progress</span></div>
+                    <div className="detail-progress-track"><span style={{width: `${currentProject?.progress ?? 0}%`}} /></div>
+                    <p className="detail-muted">Progress shown here is illustrative workspace data. It will become evidence-backed when project tasks are connected.</p>
+                  </article>
+
+                  <article className="detail-paper-card">
+                    <div className="detail-card-heading"><div><span className="detail-kicker">03 / NEXT IN THE WORKFLOW</span><h3>Move the project forward</h3></div><Compass size={17} /></div>
+                    <div className="detail-next-steps">
+                      <button onClick={() => setActiveNav("Requirements")}><span>01</span><div><strong>Clarify requirements</strong><small>Define users, capabilities, constraints and open questions.</small></div><ChevronRight size={15} /></button>
+                      <button onClick={() => setActiveNav("Architecture")}><span>02</span><div><strong>Review architecture</strong><small>Choose a suitable system shape and approve key decisions.</small></div><ChevronRight size={15} /></button>
+                      <button onClick={() => setActiveNav("Planning")}><span>03</span><div><strong>Prepare the build plan</strong><small>Break approved work into ordered, testable tasks.</small></div><ChevronRight size={15} /></button>
+                    </div>
+                  </article>
+                </div>
+
+                <aside className="project-detail-aside">
+                  <article className="detail-aside-card">
+                    <span className="detail-kicker">PROJECT NOTES</span>
+                    <h3>Technical stack</h3>
+                    <div className="detail-stack">{(currentProject?.stack ?? []).map((item) => <span key={item}>{item}</span>)}</div>
+                    <p className="detail-muted">Stack choices can be reviewed and confirmed during architecture planning.</p>
+                  </article>
+                  <article className="detail-aside-card detail-boundary-card">
+                    <ShieldCheck size={18} />
+                    <h3>You stay in control.</h3>
+                    <p>PromptForge prepares the plan and coding instructions. You run them in your chosen coding tool; no code is executed or deployed from this workspace.</p>
+                  </article>
+                </aside>
               </div>
             </section>
           ) : activeNav === "Prompt Studio" ? (
