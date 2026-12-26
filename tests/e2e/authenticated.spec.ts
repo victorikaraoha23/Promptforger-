@@ -9,6 +9,32 @@ const authenticatedE2EConfigured = Boolean(
   email && password && supabaseUrl && supabaseKey && supabaseUrl !== "https://example.supabase.co"
 );
 
+
+async function readOwnedProjectFile(page: import("@playwright/test").Page, projectName: string) {
+  const session = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((item) => item.endsWith("-auth-token"));
+    if (!key) return null;
+    try { return JSON.parse(localStorage.getItem(key) ?? "null") as { access_token?: string } | null; }
+    catch { return null; }
+  });
+  expect(session?.access_token, "Supabase browser session should be available").toBeTruthy();
+  const headers = { apikey: supabaseKey!, Authorization: `Bearer ${session!.access_token}` };
+  const projectsResponse = await page.request.get(
+    `${supabaseUrl}/rest/v1/projects?select=id&name=eq.${encodeURIComponent(projectName)}`, { headers },
+  );
+  expect(projectsResponse.ok(), "The authenticated owner should be able to read the test project").toBeTruthy();
+  const projects = await projectsResponse.json() as Array<{ id: string }>;
+  expect(projects).toHaveLength(1);
+  const filesResponse = await page.request.get(
+    `${supabaseUrl}/rest/v1/project_files?select=file_name,processing_status,extracted_text,processing_error&project_id=eq.${projects[0].id}&file_name=eq.product-brief.txt`,
+    { headers },
+  );
+  expect(filesResponse.ok(), "The authenticated owner should be able to inspect source processing state").toBeTruthy();
+  const files = await filesResponse.json() as Array<{ file_name: string; processing_status: string; extracted_text: string | null; processing_error: string | null }>;
+  expect(files).toHaveLength(1);
+  return files[0];
+}
+
 test.describe("authenticated project workflow", () => {
   test.skip(
     !authenticatedE2EConfigured,
@@ -49,6 +75,10 @@ test.describe("authenticated project workflow", () => {
       await page.getByRole("button", { name: "Generate discovery" }).click();
       await expect(page.getByText(/A focused project workspace that turns an idea/)).toBeVisible();
       await expect(page.getByText("Persist approved planning decisions")).toBeVisible();
+      const processedSource = await readOwnedProjectFile(page, projectName);
+      expect(processedSource.processing_status).toBe("ready");
+      expect(processedSource.processing_error).toBeNull();
+      expect(processedSource.extracted_text).toContain("verifiable engineering plans");
       await page.getByRole("button", { name: "Save answers & approve" }).click();
       await expect(page.getByRole("button", { name: "Discovery approved" })).toBeVisible();
 
@@ -95,17 +125,24 @@ test.describe("authenticated project workflow", () => {
       await page.getByRole("button", { name: "Archive & reset" }).click();
       await expect(page.getByRole("status")).toContainText("Roadmap v1 archived");
       await expect(page.getByText("ROADMAP HISTORY")).toBeVisible();
-      await expect(page.getByText("ROADMAP / V1")).toBeVisible();
+      const archivedRoadmap = page.locator(".workflow-archive").filter({ hasText: "ROADMAP / V1" });
+      await expect(archivedRoadmap).toBeVisible();
+      await archivedRoadmap.locator("summary").click();
+      await expect(archivedRoadmap).toContainText("Persist project context and ownership");
+      await expect(archivedRoadmap).toContainText("in progress");
+      await archivedRoadmap.getByText("View archived coding prompt").click();
+      await expect(archivedRoadmap.locator("pre")).toContainText("Implement owner-scoped project context persistence");
+      await expect(archivedRoadmap.locator("select, input, textarea, button")).toHaveCount(0);
 
       // The reset increments project context, so discovery and architecture must be regenerated.
       await page.getByRole("button", { name: "Requirements", exact: true }).click();
-      await page.getByRole("button", { name: "Generate discovery" }).click();
+      await page.getByRole("button", { name: "Regenerate discovery" }).click();
       await expect(page.getByText("Persist approved planning decisions")).toBeVisible();
       await page.getByRole("button", { name: "Save answers & approve" }).click();
       await expect(page.getByRole("button", { name: "Discovery approved" })).toBeVisible();
 
       await page.getByRole("button", { name: "Architecture", exact: true }).click();
-      await page.getByRole("button", { name: "Generate architecture" }).click();
+      await page.getByRole("button", { name: "Regenerate architecture" }).click();
       await expect(page.getByText("Modular monolith")).toBeVisible();
       await page.getByRole("button", { name: "Approve architecture" }).click();
       await expect(page.getByRole("button", { name: "Architecture approved" })).toBeVisible();
