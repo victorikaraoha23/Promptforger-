@@ -1,4 +1,10 @@
-type AIErrorShape = Error & { statusCode?: number; responseBody?: unknown; cause?: unknown };
+type AIErrorShape = Error & {
+  statusCode?: number;
+  responseBody?: unknown;
+  cause?: unknown;
+  finishReason?: string;
+  text?: string;
+};
 
 export function getAIErrorMessage(error: unknown, operation: "planning" | "consultation"): string {
   const cause = error instanceof Error ? error as AIErrorShape : null;
@@ -8,8 +14,11 @@ export function getAIErrorMessage(error: unknown, operation: "planning" | "consu
   const safeLog = {
     name,
     statusCode: statusCode ?? null,
+    finishReason: cause?.finishReason ?? null,
+    generatedTextLength: typeof cause?.text === "string" ? cause.text.length : null,
     message: message.replace(/Bearer\s+\S+/gi, "Bearer [redacted]").slice(0, 500),
   };
+  // Never log raw model output, prompts, uploaded content, or credentials.
   console.error(`[promptforge:${operation}] AI request failed`, safeLog);
 
   if (name.includes("GatewayAuthentication") || statusCode === 401 || statusCode === 403 || /authentication.*(required|failed)|unauthorized/i.test(message)) {
@@ -22,7 +31,10 @@ export function getAIErrorMessage(error: unknown, operation: "planning" | "consu
     return "The AI service is temporarily rate-limited. Wait a moment and retry.";
   }
   if (name.includes("NoObjectGenerated") || name.includes("TypeValidation") || /schema|structured output|valid json|pattern/i.test(message)) {
-    return "The AI returned a response that did not meet the required project structure. Your brief is safe; retry once, or add a little more detail to the request.";
+    if (cause?.finishReason === "length") {
+      return "The AI response was too long to finish its required structure, even after an automatic retry. Reduce the scope of this planning request and try again. Your project was not changed.";
+    }
+    return "The AI returned an incomplete or invalid structured response, even after an automatic retry. Your project was not changed. Try again; if it repeats, split the request into smaller parts.";
   }
   if (/timeout|timed out|abort/i.test(message)) {
     return "The AI took too long to respond. Your project was not changed; retry the request.";

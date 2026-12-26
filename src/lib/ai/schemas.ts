@@ -48,8 +48,9 @@ const roadmapFields = {
   })).min(4).max(40),
 };
 
-// Model-facing schema avoids regex constraints that providers may reject or inconsistently enforce.
-export const roadmapModelSchema = z.object(roadmapFields);
+// Keep the provider-facing payload deliberately bounded. The persisted schema remains
+// more permissive for backwards compatibility with previously generated roadmaps.
+export const roadmapModelSchema = z.object({ ...roadmapFields, tasks: roadmapFields.tasks.max(16) });
 
 // Persisted roadmaps always use strict, normalized kebab-case identifiers.
 export const roadmapSchema = z.object({
