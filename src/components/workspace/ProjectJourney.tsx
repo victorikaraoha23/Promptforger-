@@ -64,7 +64,7 @@ export function ProjectJourney({
         {stages.map((stage, index) => {
           const Icon = stage.icon;
           const isCurrent = index === currentIndex;
-          const isViewing = activeSection === stage.section;
+          const isViewing = activeSection === stage.section && (activeSection !== "Consultation" || (hasApprovedDirection ? stage.key === "direction" : stage.key === "consultation"));
           const inProgress = (stage.key === "consultation" && hasConsultation && !hasApprovedDirection)
             || (stage.key === "build" && taskCount > 0 && progress < 100);
           const state = stage.complete ? "complete" : isCurrent ? "current" : "upcoming";
@@ -91,7 +91,7 @@ export function ProjectJourney({
         })}
       </div>
       <div className="project-journey-foot">
-        <span>Every stage stays editable. Approved changes create a new version; previous decisions remain in history.</span>
+        <span>You can revisit any stage. Approved changes are reviewed first and saved as a new version.</span>
         <button type="button" onClick={() => onNavigate(stages[currentIndex]?.section ?? "Tasks & Progress")}>Open next stage <ArrowRight size={12} /></button>
       </div>
     </section>
