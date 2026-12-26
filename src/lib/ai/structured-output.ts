@@ -1,0 +1,56 @@
+import { generateText, NoObjectGeneratedError, Output } from "ai";
+import { z } from "zod";
+
+type StructuredGenerationInput<T> = {
+  model: string;
+  schema: z.ZodType<T>;
+  instructions: string;
+  prompt: string;
+  maxOutputTokens: number;
+  operation: "planning" | "consultation";
+};
+
+/**
+ * Structured output is not reliable enough to trust a single provider response.
+ * Retry only parse/schema failures once; never retry billing, auth, or rate-limit errors.
+ * Keep raw model output out of logs and user-facing errors.
+ */
+export async function generateStructuredObject<T>(input: StructuredGenerationInput<T>): Promise<{
+  output: T;
+  usage: { inputTokens: number | null; outputTokens: number | null };
+}> {
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const retryInstruction = attempt === 0
+        ? ""
+        : "\n\nRESPONSE RECOVERY: Your previous response did not satisfy the required JSON structure. Re-read the requested fields and return one complete object only. Do not use markdown fences, comments, trailing commas, explanations outside JSON, or omit required fields. Keep every field concise and ensure the object is complete before finishing.";
+      const result = await generateText({
+        model: input.model,
+        instructions: input.instructions,
+        messages: [{ role: "user", content: input.prompt + retryInstruction }],
+        output: Output.object({ schema: input.schema }),
+        maxOutputTokens: attempt === 0 ? input.maxOutputTokens : Math.ceil(input.maxOutputTokens * 1.35),
+        maxRetries: 1,
+        abortSignal: AbortSignal.timeout(90_000),
+      });
+
+      if (!result.output) throw new Error("The model returned no structured output.");
+      const output = input.schema.parse(result.output);
+      return {
+        output,
+        usage: {
+          inputTokens: result.usage.inputTokens ?? null,
+          outputTokens: result.usage.outputTokens ?? null,
+        },
+      };
+    } catch (error) {
+      lastError = error;
+      if (attempt === 0 && NoObjectGeneratedError.isInstance(error)) continue;
+      throw error;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error("Structured AI generation failed.");
+}
