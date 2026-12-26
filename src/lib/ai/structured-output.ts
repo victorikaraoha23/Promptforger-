@@ -1,13 +1,17 @@
 import { generateText, NoObjectGeneratedError, Output } from "ai";
 import { z } from "zod";
 
+type MessagePart =
+  | { type: "text"; text: string }
+  | { type: "image"; image: Uint8Array; mediaType: string }
+  | { type: "file"; data: Uint8Array; mediaType: string };
+
 type StructuredGenerationInput<T> = {
   model: string;
   schema: z.ZodType<T>;
   instructions: string;
-  prompt: string;
+  content: MessagePart[];
   maxOutputTokens: number;
-  operation: "planning" | "consultation";
 };
 
 /**
@@ -25,11 +29,14 @@ export async function generateStructuredObject<T>(input: StructuredGenerationInp
     try {
       const retryInstruction = attempt === 0
         ? ""
-        : "\n\nRESPONSE RECOVERY: Your previous response did not satisfy the required JSON structure. Re-read the requested fields and return one complete object only. Do not use markdown fences, comments, trailing commas, explanations outside JSON, or omit required fields. Keep every field concise and ensure the object is complete before finishing.";
+        : "\n\nRESPONSE RECOVERY: Your previous response did not satisfy the required JSON structure. Return one complete object only. Do not use markdown fences, comments, trailing commas, explanations outside JSON, or omit required fields. Keep every field concise and ensure the object is complete before finishing.";
+      const content = input.content.map((part) => part.type === "text"
+        ? { ...part, text: part.text + retryInstruction }
+        : part);
       const result = await generateText({
         model: input.model,
         instructions: input.instructions,
-        messages: [{ role: "user", content: input.prompt + retryInstruction }],
+        messages: [{ role: "user", content }],
         output: Output.object({ schema: input.schema }),
         maxOutputTokens: attempt === 0 ? input.maxOutputTokens : Math.ceil(input.maxOutputTokens * 1.35),
         maxRetries: 1,
