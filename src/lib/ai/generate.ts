@@ -3,7 +3,7 @@ import { createTestGeneration } from "./test-fixtures";
 import { generateStructuredObject } from "./structured-output";
 import {
   architectureSchema, discoverySchema, roadmapModelSchema, normalizeRoadmapIdentifiers,
-  type ArchitectureOutput, type DiscoveryOutput, type RoadmapModelOutput,
+  type ArchitectureOutput, type DiscoveryOutput,
 } from "./schemas";
 
 export type GenerationStage = "discovery" | "architecture" | "roadmap";
