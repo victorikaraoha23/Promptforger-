@@ -173,7 +173,11 @@ export default function WorkspacePage() {
         supabase.from("projects").select("*").order("updated_at", { ascending: false })
       ]);
       if (cancelled) return;
-      if (error) notify(error.message);
+      if (error) {
+        notify("Projects could not be loaded. Refresh the workspace to retry.");
+        setDataLoading(false);
+        return;
+      }
       setUserEmail(user?.email ?? "");
       const rows = (data ?? []).map((row) => ({ id: row.id, name: row.name, description: row.description ?? "", stack: row.stack ?? [], progress: row.progress ?? 0, phase: row.phase ?? "Project discovery", updated: new Date(row.updated_at).toLocaleDateString(), source: row.source, archived_at: row.archived_at ?? null, context_version: row.context_version ?? 1 })) as Project[];
       setProjects(rows);
@@ -739,7 +743,7 @@ export default function WorkspacePage() {
               consultationStarted={Boolean(currentJourney?.consultationStarted)}
               hasConsultation={Boolean(currentJourney?.hasConsultation)}
               hasApprovedDirection={Boolean(currentJourney?.hasApprovedDirection)}
-              hasImplementationPlan={Boolean(stageStatus[`${currentProject.id}:roadmap`])}
+              hasImplementationPlan={Boolean(stageStatus[`${currentProject.id}:roadmap`]) || (currentJourney?.taskCount ?? 0) > 0}
               taskCount={currentJourney?.taskCount ?? 0}
               progress={currentProject.progress}
               onNavigate={setActiveNav}
