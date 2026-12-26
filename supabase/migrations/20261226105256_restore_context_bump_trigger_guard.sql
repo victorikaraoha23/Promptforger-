@@ -14,7 +14,10 @@ declare
   v_details jsonb;
   v_version integer;
 begin
-  if tg_table_name = 'requirements' and tg_op in ('INSERT', 'UPDATE')
+  if tg_table_name = 'requirements' and tg_op = 'INSERT' and new.source_blueprint_id is not null then
+    return new;
+  end if;
+  if tg_table_name = 'requirements' and tg_op = 'UPDATE'
     and new.source_blueprint_id is not null and exists (
       select 1 from public.project_blueprints b
       where b.id = new.source_blueprint_id and b.project_id = new.project_id
