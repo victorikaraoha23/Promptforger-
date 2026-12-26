@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { WorkflowPanel } from "@/components/workspace/WorkflowPanel";
 import { ConsultationPanel } from "@/components/workspace/ConsultationPanel";
 import { ProjectJourney } from "@/components/workspace/ProjectJourney";
+import { deriveProjectJourneyState } from "@/lib/project-journey";
 import { AccountPanel } from "@/components/workspace/AccountPanel";
 import { BillingPanel } from "@/components/workspace/BillingPanel";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,7 @@ const requirementPriorities: RequirementPriority[] = ["Must", "Should", "Could"]
 const requirementStatuses: RequirementStatus[] = ["Draft", "Needs review", "Approved"];
 
 type ProjectFile = { id: string; storage_path: string; file_name: string; mime_type: string; size_bytes: number };
-type ProjectJourneyState = { consultationStarted: boolean; hasConsultation: boolean; hasApprovedDirection: boolean; taskCount: number };
+type ProjectJourneyState = ReturnType<typeof deriveProjectJourneyState>;
 
 type Project = {
   id: string;
@@ -207,25 +208,14 @@ export default function WorkspacePage() {
           }
         }
         for (const projectId of projectIds) {
-          const latestTurn = latestTurnByProject.get(projectId);
-          const currentApprovedBlueprint = (blueprintResult.data ?? []).some((blueprint) =>
-            blueprint.project_id === projectId
-            && blueprint.context_version === contextVersionByProject.get(projectId)
-            && Boolean(blueprint.approved_at));
-          const currentAnalyses = (analysisResult.data ?? []).filter((item) =>
-            item.project_id === projectId && item.context_version === contextVersionByProject.get(projectId));
-          const hasApprovedDiscovery = currentAnalyses.some((item) => item.kind === "discovery" && Boolean(item.approved_at));
-          const hasApprovedArchitecture = currentAnalyses.some((item) => item.kind === "architecture" && Boolean(item.approved_at));
-          const hasCurrentConsultationReview = (consultationResult.data ?? []).some((turn) =>
-            turn.project_id === projectId && turn.context_version === contextVersionByProject.get(projectId)
-            && turn.status === "ready_for_review");
-          const projectTaskCount = taskRows.filter((task) => task.project_id === projectId && task.status !== "superseded").length;
-          journey[projectId] = {
-            consultationStarted: Boolean(latestTurn) || hasApprovedDiscovery || hasApprovedArchitecture || projectTaskCount > 0,
-            hasConsultation: hasCurrentConsultationReview || currentApprovedBlueprint || hasApprovedDiscovery || hasApprovedArchitecture,
-            hasApprovedDirection: currentApprovedBlueprint || hasApprovedArchitecture,
-            taskCount: projectTaskCount,
-          };
+          journey[projectId] = deriveProjectJourneyState({
+            projectId,
+            contextVersion: contextVersionByProject.get(projectId) ?? 1,
+            turns: consultationResult.data ?? [],
+            blueprints: blueprintResult.data ?? [],
+            analyses: analysisResult.data ?? [],
+            tasks: taskRows,
+          });
         }
         setJourneyByProject(journey);
         setWorkspaceStats({ totalTasks: taskRows.length, completedTasks: taskRows.filter((task) => task.status === "completed").length, prompts: taskRows.filter((task) => Boolean(task.prompt)).length, requirements: requirementResult.data?.length ?? 0 });
@@ -411,25 +401,14 @@ export default function WorkspacePage() {
       }
     }
     for (const projectId of ids) {
-      const latestTurn = latestTurnByProject.get(projectId);
-      const currentApprovedBlueprint = (blueprintResult.data ?? []).some((blueprint) =>
-        blueprint.project_id === projectId
-        && blueprint.context_version === contextVersionByProject.get(projectId)
-        && Boolean(blueprint.approved_at));
-      const currentAnalyses = (analysisResult.data ?? []).filter((item) =>
-        item.project_id === projectId && item.context_version === contextVersionByProject.get(projectId));
-      const hasApprovedDiscovery = currentAnalyses.some((item) => item.kind === "discovery" && Boolean(item.approved_at));
-      const hasApprovedArchitecture = currentAnalyses.some((item) => item.kind === "architecture" && Boolean(item.approved_at));
-      const hasCurrentConsultationReview = (consultationResult.data ?? []).some((turn) =>
-        turn.project_id === projectId && turn.context_version === contextVersionByProject.get(projectId)
-        && turn.status === "ready_for_review");
-      const projectTaskCount = tasks.filter((task) => task.project_id === projectId && task.status !== "superseded").length;
-      journey[projectId] = {
-        consultationStarted: Boolean(latestTurn) || hasApprovedDiscovery || hasApprovedArchitecture || projectTaskCount > 0,
-        hasConsultation: hasCurrentConsultationReview || currentApprovedBlueprint || hasApprovedDiscovery || hasApprovedArchitecture,
-        hasApprovedDirection: currentApprovedBlueprint || hasApprovedArchitecture,
-        taskCount: projectTaskCount,
-      };
+      journey[projectId] = deriveProjectJourneyState({
+        projectId,
+        contextVersion: contextVersionByProject.get(projectId) ?? 1,
+        turns: consultationResult.data ?? [],
+        blueprints: blueprintResult.data ?? [],
+        analyses: analysisResult.data ?? [],
+        tasks,
+      });
     }
     setJourneyByProject(journey);
     setWorkspaceStats({ totalTasks: tasks.length, completedTasks: tasks.filter((task) => task.status === "completed").length, prompts: tasks.filter((task) => Boolean(task.prompt)).length, requirements: requirementResult.data?.length ?? 0 });
