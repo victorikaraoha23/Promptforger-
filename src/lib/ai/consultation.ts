@@ -55,6 +55,44 @@ export const consultationOutputSchema = z.object({
   status: z.enum(["needs_input", "ready_for_review"]),
 });
 
+
+/**
+ * Keep the schema sent to AI Gateway intentionally simple. Provider-side
+ * constrained decoding can reject deeply nested schemas with many string and
+ * array bounds before generation starts. The strict schema above remains the
+ * local contract for data persisted by PromptForge.
+ */
+export const consultationModelOutputSchema = z.object({
+  reply: z.string(),
+  status: z.enum(["needs_input", "ready_for_review"]),
+  proposal: z.object({
+    productSummary: z.string(),
+    targetUsers: z.array(z.object({ role: z.string(), need: z.string() })),
+    coreCapabilities: z.array(z.object({
+      name: z.string(),
+      outcome: z.string(),
+      priority: z.enum(["Must", "Should", "Could"]),
+    })),
+    architecture: z.object({
+      style: z.string(),
+      components: z.array(z.object({ name: z.string(), responsibility: z.string() })),
+      stack: z.array(z.object({ layer: z.string(), choice: z.string(), reason: z.string() })),
+      dataModel: z.array(z.object({ entity: z.string(), purpose: z.string() })),
+      integrations: z.array(z.object({ name: z.string(), purpose: z.string() })),
+    }),
+    securityAndPrivacy: z.array(z.string()),
+    risks: z.array(z.object({ risk: z.string(), response: z.string() })),
+    assumptions: z.array(z.string()),
+    openQuestions: z.array(z.object({
+      question: z.string(),
+      whyItMatters: z.string(),
+      blocking: z.boolean(),
+    })),
+    deliveryApproach: z.array(z.object({ phase: z.string(), outcome: z.string() })),
+    costAndComplexity: z.string(),
+  }),
+});
+
 export type ConsultationProposal = z.infer<typeof consultationProposalSchema>;
 export type ConsultationOutput = z.infer<typeof consultationOutputSchema>;
 
