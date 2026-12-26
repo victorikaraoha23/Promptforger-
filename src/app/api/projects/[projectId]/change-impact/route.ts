@@ -14,11 +14,19 @@ export async function GET(_request: Request, { params }: RouteContext) {
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
   const { projectId } = await params;
-  const { data, error: queryError } = await supabase.from("project_blueprint_change_proposals")
-    .select("id,source_blueprint_id,source_blueprint_version,request,impact_plan,status,created_at")
-    .eq("project_id", projectId).eq("owner_id", user.id).order("created_at", { ascending: false }).limit(10);
-  if (queryError) return NextResponse.json({ error: "Change-impact history could not be loaded. Apply the latest database migration." }, { status: 503 });
-  return NextResponse.json({ proposals: data ?? [] });
+  const [{ data, error: queryError }, { data: commits, error: commitError }] = await Promise.all([
+    supabase.from("project_blueprint_change_proposals")
+      .select("id,source_blueprint_id,source_blueprint_version,request,impact_plan,status,created_at")
+      .eq("project_id", projectId).eq("owner_id", user.id).order("created_at", { ascending: false }).limit(10),
+    supabase.from("project_blueprint_change_commits").select("proposal_id,approved_blueprint_id,created_at")
+      .eq("project_id", projectId).eq("owner_id", user.id),
+  ]);
+  if (queryError || commitError) return NextResponse.json({ error: "Change-impact history could not be loaded. Apply the latest database migration." }, { status: 503 });
+  const commitByProposal = new Map((commits ?? []).map((commit) => [commit.proposal_id, commit]));
+  return NextResponse.json({ proposals: (data ?? []).map((proposal) => {
+    const commit = commitByProposal.get(proposal.id);
+    return { ...proposal, status: commit ? "approved" : proposal.status, commit: commit ?? null };
+  }) });
 }
 
 export async function POST(request: Request, { params }: RouteContext) {
@@ -35,7 +43,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     const [{ data: project, error: projectError }, { data: blueprint, error: blueprintError }, { data: tasks, error: tasksError }, { data: analyses, error: analysesError }] = await Promise.all([
       supabase.from("projects").select("id,name,description,context_version,archived_at").eq("id", projectId).eq("owner_id", user.id).single(),
       supabase.from("project_blueprints").select("id,version,context_version,content").eq("project_id", projectId).eq("owner_id", user.id).order("version", { ascending: false }).limit(1).maybeSingle(),
-      supabase.from("project_tasks").select("task_key,title,status,phase,description").eq("project_id", projectId).eq("owner_id", user.id).order("position", { ascending: true }).limit(200),
+      supabase.from("project_tasks").select("task_key,title,status,phase,description").eq("project_id", projectId).eq("owner_id", user.id).order("position", { ascending: true }).limit(300),
       supabase.from("project_analyses").select("kind,version,content").eq("project_id", projectId).eq("owner_id", user.id).order("version", { ascending: false }).limit(12),
     ]);
     if (projectError || !project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
