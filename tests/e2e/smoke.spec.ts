@@ -115,3 +115,13 @@ test("confirmation callback rejects malformed and external next paths", async ({
   await page.goto("/auth/callback?next=%2F%09%2Fattacker.example");
   await expect(page).toHaveURL(/\/login\?auth_error=missing_confirmation_token$/);
 });
+
+
+test("consultation and blueprint endpoints reject unauthenticated requests", async ({ request }) => {
+  const history = await request.get("/api/projects/not-a-project/consultation");
+  const turn = await request.post("/api/projects/not-a-project/consultation", { data: { message: "Help me scope this product." } });
+  const approval = await request.post("/api/projects/not-a-project/blueprints/approve");
+  expect(history.status()).toBe(401);
+  expect(turn.status()).toBe(401);
+  expect(approval.status()).toBe(401);
+});
