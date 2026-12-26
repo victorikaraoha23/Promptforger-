@@ -27,6 +27,7 @@ type Turn = {
   assistant_message: string; proposal: Proposal; status: "needs_input" | "ready_for_review"; created_at: string;
 };
 type Blueprint = { id: string; version: number; context_version: number; consultation_turn_id: string; approved_at: string; created_at: string; package_generated?: boolean };
+type ChangeProposal = { id: string; source_blueprint_version: number; request: string; status: string; created_at: string; impact_plan: { summary: string; recommendation: string; items: Array<{ area: string; change: string; impact: string; action: string; affectedTaskKeys: string[] }>; preservedTaskKeys: string[]; risks: string[]; assumptions: string[]; approvalNotes: string[] } };
 
 export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
   project: Project | null; onNotify: (message: string) => void; onWorkspaceChanged?: () => void;
@@ -43,6 +44,9 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
   const [archived, setArchived] = useState(false);
   const [hasImplementation, setHasImplementation] = useState(false);
   const [showProposal, setShowProposal] = useState(true);
+  const [changeRequest, setChangeRequest] = useState("");
+  const [changeProposal, setChangeProposal] = useState<ChangeProposal | null>(null);
+  const [assessingChange, setAssessingChange] = useState(false);
   const latestTurn = turns[turns.length - 1];
   const proposal = latestTurn?.proposal;
   const latestTurnApproved = Boolean(latestTurn && blueprints.some((blueprint) => blueprint.consultation_turn_id === latestTurn.id));
@@ -58,6 +62,11 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
     setFreshStart(false);
     setArchived(Boolean(payload.archived));
     setHasImplementation(Boolean(payload.hasImplementation));
+    if (payload.hasImplementation && payload.blueprints?.length) {
+      const impactResponse = await fetch(`/api/projects/${project.id}/change-impact`, { cache: "no-store" });
+      const impactPayload = await impactResponse.json();
+      if (impactResponse.ok) setChangeProposal(impactPayload.proposals?.[0] ?? null);
+    } else setChangeProposal(null);
   }, [project]);
 
   const refresh = useCallback(async () => {
@@ -84,6 +93,11 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
         setFreshStart(false);
         setArchived(Boolean(payload.archived));
         setHasImplementation(Boolean(payload.hasImplementation));
+        if (payload.hasImplementation && payload.blueprints?.length) {
+          fetch(`/api/projects/${project.id}/change-impact`, { cache: "no-store" })
+            .then(async (response) => response.ok ? response.json() : null)
+            .then((impactPayload) => { if (!cancelled && impactPayload) setChangeProposal(impactPayload.proposals?.[0] ?? null); });
+        } else setChangeProposal(null);
       })
       .catch((error) => { if (!cancelled) onNotify(error instanceof Error ? error.message : "Consultation could not be loaded."); })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -114,6 +128,25 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
     } finally {
       setSending(false);
     }
+  }
+
+  async function assessChange(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const request = changeRequest.trim();
+    if (!project || request.length < 2 || assessingChange || archived) return;
+    setAssessingChange(true);
+    try {
+      const response = await fetch(`/api/projects/${project.id}/change-impact`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Change-impact assessment failed.");
+      setChangeProposal(payload.proposal);
+      setChangeRequest("");
+      onNotify("Change-impact plan created. No approved blueprint or implementation task was changed.");
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : "Change-impact assessment failed.");
+    } finally { setAssessingChange(false); }
   }
 
   async function generateBuildPackage(blueprint: Blueprint) {
@@ -161,6 +194,24 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
           <p>Describe what you want, ask questions, or challenge a recommendation. You don’t need to choose the technology or design the architecture.</p>
           <div className="consultation-boundary"><ShieldCheck size={14} /> Nothing becomes an approved blueprint until you explicitly approve it.</div>
         </div>
+
+        {hasImplementation && blueprints.length ? <section className="consultation-change-impact">
+          <div className="consultation-proposal-head"><div><span className="consultation-kicker">AFTER APPROVAL</span><h3>Assess a project change</h3></div></div>
+          <p>Describe what you want to change. PromptForge will trace the impact across the approved direction and existing tasks. Completed work is protected; nothing is changed by this assessment.</p>
+          <form className="consultation-composer" onSubmit={assessChange}>
+            <label htmlFor="change-impact-request">What do you want to change?</label>
+            <textarea id="change-impact-request" value={changeRequest} onChange={(event) => setChangeRequest(event.target.value)} maxLength={6000} rows={3} placeholder="For example: Add team invitations and role-based access, but keep the existing onboarding flow…" disabled={assessingChange || archived} />
+            <div className="consultation-composer-footer"><small>{changeRequest.length.toLocaleString()} / 6,000</small><button type="submit" disabled={changeRequest.trim().length < 2 || assessingChange || archived}>{assessingChange ? <LoaderCircle size={15} className="spin" /> : <Sparkles size={15} />} <span>{assessingChange ? "Assessing…" : "Assess impact"}</span></button></div>
+          </form>
+          {changeProposal ? <div className="consultation-impact-plan">
+            <div className="consultation-message-meta"><strong>Latest impact plan · Blueprint v{changeProposal.source_blueprint_version}</strong><small>{changeProposal.status}</small></div>
+            <p>{changeProposal.impact_plan.summary}</p><p><strong>Recommendation:</strong> {changeProposal.impact_plan.recommendation}</p>
+            {changeProposal.impact_plan.items.map((item, index) => <div className="proposal-list-item" key={`${item.area}-${index}`}><div className="proposal-item-title"><strong>{item.area}: {item.change}</strong><small>{item.action}</small></div><p>{item.impact}</p>{item.affectedTaskKeys.length ? <small>Related tasks: {item.affectedTaskKeys.join(", ")}</small> : null}</div>)}
+            {changeProposal.impact_plan.preservedTaskKeys.length ? <p><strong>Preserved work:</strong> {changeProposal.impact_plan.preservedTaskKeys.join(", ")}</p> : null}
+            {changeProposal.impact_plan.risks.length ? <><strong>Risks to review</strong><ul>{changeProposal.impact_plan.risks.map((risk) => <li key={risk}>{risk}</li>)}</ul></> : null}
+            <p className="consultation-approve-note">Assessment only. Approval and controlled blueprint/task updates are the next step; this plan has not changed your project.</p>
+          </div> : null}
+        </section> : null}
 
         <div className="consultation-thread" aria-live="polite">
           {loading ? <div className="consultation-loading"><LoaderCircle size={16} className="spin" /> Loading your consultation…</div> : null}
