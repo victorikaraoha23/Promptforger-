@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeRoadmapIdentifiers, roadmapModelSchema, roadmapSchema } from "./schemas.ts";
+import { normalizeRoadmapIdentifiers, roadmapModelSchema, roadmapProviderSchema, roadmapSchema } from "./schemas.ts";
 
 const modelRoadmap = () => ({
   phases: [
@@ -17,6 +17,16 @@ const modelRoadmap = () => ({
 
 test("model schema accepts provider-safe free-form identifiers", () => {
   assert.equal(roadmapModelSchema.safeParse(modelRoadmap()).success, true);
+});
+
+test("provider schema stays lightweight while local candidate limits remain strict", () => {
+  const oversized = { ...modelRoadmap(), tasks: Array.from({ length: 17 }, (_, index) => ({
+    ...modelRoadmap().tasks[index % 4],
+    key: `task-${index + 1}`,
+    phaseKey: "Phase_One: Foundation",
+  })) };
+  assert.equal(roadmapProviderSchema.safeParse(oversized).success, true);
+  assert.equal(roadmapModelSchema.safeParse(oversized).success, false);
 });
 
 test("normalizes identifiers and repairs all internal references", () => {

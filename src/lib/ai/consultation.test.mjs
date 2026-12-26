@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildConsultationPrompt, consultationOutputSchema } from "./consultation.ts";
+import { buildConsultationPrompt, consultationModelOutputSchema, consultationOutputSchema } from "./consultation.ts";
 
 test("consultation proposal schema requires a complete engineering direction", () => {
   const result = consultationOutputSchema.safeParse({
@@ -51,4 +51,26 @@ test("consultation prompt requires decisive engineering and preserves explicit f
   assert.match(prompt, /recommend the simplest way/);
   assert.match(prompt, /Do not ask for permission to include/);
   assert.match(prompt, /Ask a question only when a missing answer blocks/);
+});
+
+
+test("provider schema stays permissive while the persisted consultation schema remains strict", () => {
+  const proposal = {
+    productSummary: "A".repeat(2600),
+    targetUsers: Array.from({ length: 9 }, (_, index) => ({ role: `Role ${index}`, need: "A user need." })),
+    coreCapabilities: [],
+    architecture: { style: "A simple application", components: [], stack: [], dataModel: [], integrations: [] },
+    securityAndPrivacy: [],
+    risks: [],
+    assumptions: [],
+    openQuestions: [],
+    deliveryApproach: [
+      { phase: "Foundation", outcome: "Establish the core foundation." },
+      { phase: "Delivery", outcome: "Ship the core workflow." }
+    ],
+    costAndComplexity: "A practical, low-maintenance implementation."
+  };
+  const candidate = { reply: "A".repeat(5100), status: "ready_for_review", proposal };
+  assert.equal(consultationModelOutputSchema.safeParse(candidate).success, true);
+  assert.equal(consultationOutputSchema.safeParse(candidate).success, false);
 });

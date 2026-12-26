@@ -48,8 +48,20 @@ const roadmapFields = {
   })).min(4).max(40),
 };
 
-// Keep the provider-facing payload deliberately bounded. The persisted schema remains
-// more permissive for backwards compatibility with previously generated roadmaps.
+// Keep the provider-facing schema structurally simple. AI Gateway constrained
+// decoding can reject nested string bounds as having too many possible states.
+// The candidate and persisted schemas below still enforce every local limit.
+export const roadmapProviderSchema = z.object({
+  phases: z.array(z.object({ key: z.string(), title: z.string(), objective: z.string() })),
+  tasks: z.array(z.object({
+    key: z.string(), phaseKey: z.string(), title: z.string(), description: z.string(),
+    priority: prioritySchema, acceptanceCriteria: z.array(z.string()), verification: z.string(),
+    dependsOn: z.array(z.string()), prompt: z.string(),
+  })),
+});
+
+// Validate the provider's loose candidate locally before normalizing identifiers.
+// This keeps length and count constraints out of constrained decoding.
 export const roadmapModelSchema = z.object({ ...roadmapFields, tasks: roadmapFields.tasks.max(16) });
 
 // Persisted roadmaps always use strict, normalized kebab-case identifiers.

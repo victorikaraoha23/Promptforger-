@@ -2,7 +2,7 @@ import { redactSensitiveText } from "@/lib/security/redact";
 import { createTestGeneration } from "./test-fixtures";
 import { generateStructuredObject } from "./structured-output";
 import {
-  architectureSchema, discoverySchema, roadmapModelSchema, normalizeRoadmapIdentifiers,
+  architectureSchema, discoverySchema, roadmapModelSchema, roadmapProviderSchema, normalizeRoadmapIdentifiers,
   type ArchitectureOutput, type DiscoveryOutput,
 } from "./schemas";
 
@@ -68,8 +68,9 @@ export async function generateProjectStage(input: {
     normalized = generated.output;
     usage = generated.usage;
   } else {
-    const generated = await generateStructuredObject({ ...generationOptions, schema: roadmapModelSchema });
-    normalized = normalizeRoadmapIdentifiers(generated.output);
+    const generated = await generateStructuredObject({ ...generationOptions, schema: roadmapProviderSchema });
+    const candidate = roadmapModelSchema.parse(generated.output);
+    normalized = normalizeRoadmapIdentifiers(candidate);
     usage = generated.usage;
   }
 
@@ -126,8 +127,9 @@ ${JSON.stringify(input.requirements ?? [], null, 2)}
 
 TASK: Produce a practical, dependency-aware implementation roadmap for the approved direction.
 Create 2–8 ordered phases and 4–16 focused tasks. Do not inflate the roadmap to appear comprehensive. Each task must represent one independently implementable and verifiable unit of work.
+Respect these local validation limits: phase key 1–80 characters, title 3–120, objective 8–500; task key and phaseKey 1–80, title 3–160, description 8–800, acceptanceCriteria 2–8 entries of 3–240 characters, verification 8–800, dependsOn 0–8 valid task keys, and prompt 80–7,000 characters. Use only Must, Should, or Could priorities.
 Use stable unique identifiers. phaseKey must refer to a phase key. dependsOn must refer only to earlier tasks in this roadmap; never create circular or forward dependencies.
-Every task prompt must be concise (roughly 150–350 words), self-contained, and include the objective, relevant approved context, prerequisites, scope boundaries, implementation guidance, acceptance criteria, verification and a stop/report condition.
+Every task prompt must be concise (roughly 80–150 words), self-contained, and include the objective, relevant approved context, prerequisites, scope boundaries, implementation guidance, acceptance criteria, verification and a stop/report condition. The application adds the full project and architecture context to each final task prompt, so do not repeat it.
 Do not repeat the full architecture in every task. Reference only the decisions and constraints relevant to that task.
 Verification must describe commands or observable checks for the implementer to run, not claim that tests already passed.
 Prioritize security and the core user journey. Include every Must requirement and every explicitly requested capability. Defer only genuinely optional enhancements.

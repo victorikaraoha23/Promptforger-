@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAIErrorMessage } from "@/lib/ai/errors";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { generateProjectStage } from "@/lib/ai/generate";
@@ -98,8 +99,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
     }
     return NextResponse.json({ package: packageResult, qualityReport });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    return NextResponse.json({ error: message.includes("AI planning is not configured") ? message : "The build package could not be generated. Check AI Gateway configuration and retry." }, { status: 502 });
+    return NextResponse.json({ error: getAIErrorMessage(error, "planning") }, { status: 502 });
   } finally {
     await supabase.rpc("release_project_generation_lock", { p_project_id: projectId });
   }
