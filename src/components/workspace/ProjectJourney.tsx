@@ -63,7 +63,8 @@ export function ProjectJourney({
         {stages.map((stage, index) => {
           const Icon = stage.icon;
           const isCurrent = index === currentIndex;
-          const isViewing = activeSection === stage.section && (activeSection !== "Consultation" || (hasApprovedDirection ? stage.key === "direction" : stage.key === "consultation"));
+          const consultationStageKey = hasConsultation || hasApprovedDirection ? "direction" : "consultation";
+          const isViewing = activeSection === stage.section && (activeSection !== "Consultation" || stage.key === consultationStageKey);
           const inProgress = (stage.key === "consultation" && consultationStarted && !hasConsultation)
             || (stage.key === "build" && taskCount > 0 && progress < 100);
           const state = stage.complete ? "complete" : isCurrent ? "current" : "upcoming";
