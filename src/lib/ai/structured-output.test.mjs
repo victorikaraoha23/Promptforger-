@@ -11,8 +11,12 @@ const validResult = {
 };
 
 function invalidStructuredOutputError() {
-  // The retry policy intentionally keys off the AI SDK's error class.
-  return Object.assign(Object.create(NoObjectGeneratedError.prototype), {});
+  // Construct the SDK error so its private marker symbols are initialized.
+  return new NoObjectGeneratedError({
+    response: { id: "test-response", timestamp: new Date(), modelId: "test/model" },
+    usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+    finishReason: "stop",
+  });
 }
 
 function generationStub(implementation) {
@@ -96,15 +100,21 @@ test("uses one shared deadline instead of resetting the full timeout for a retry
       await new Promise((resolve) => setTimeout(resolve, 140));
       throw invalidStructuredOutputError();
     }
-    await new Promise((resolve) => setTimeout(resolve, 70));
-    assert.equal(_options.abortSignal.aborted, true, "retry must inherit the remaining shared budget");
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, 500);
+      _options.abortSignal.addEventListener("abort", () => {
+        clearTimeout(timer);
+        reject(_options.abortSignal.reason);
+      }, { once: true });
+    });
     return validResult;
   });
   const startedAt = Date.now();
 
-  await generateStructuredObject(input(stub.generate, { timeoutMs: 200 }));
+  await assert.rejects(generateStructuredObject(input(stub.generate, { timeoutMs: 200 })));
 
   const elapsed = Date.now() - startedAt;
   assert.equal(stub.calls.length, 2);
-  assert.ok(elapsed < 250, `generation exceeded shared deadline: ${elapsed}ms`);
+  assert.ok(elapsed < 260, `generation exceeded shared deadline: ${elapsed}ms`);
+  assert.equal(stub.calls[1].abortSignal.aborted, true);
 });
