@@ -186,7 +186,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
     if (!project || !latestTurn || latestTurn.status !== "ready_for_review" || approving || stale) return;
     setApproving(true);
     try {
-      const response = await fetch(`/api/projects/${project.id}/blueprints/approve`, { method: "POST" });
+      const response = await fetch(`/api/projects/${project.id}/blueprints/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turnId: latestTurn.id }) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Blueprint approval failed.");
       onNotify(`Blueprint v${payload.blueprint.version} approved and saved to project history.`);
@@ -287,7 +287,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
             <p className="consultation-approve-note">{latestTurnApproved ? "This proposal is already saved in your approved blueprint history." : "Approval saves an immutable, versioned blueprint. You can continue refining the project later and approve a new version."}</p>
           </>
         )}
-        {blueprints.length ? <div className="consultation-history"><h4><Clock3 size={13} /> Approved blueprint history</h4>{blueprints.map((item) => <div key={item.id} className="consultation-blueprint-entry"><strong>Blueprint v{item.version}</strong><small>{new Date(item.approved_at).toLocaleDateString()}</small>{item.package_generated ? <span className="consultation-package-status">Build package generated</span> : hasImplementation ? <span className="consultation-package-status">Change-impact review required</span> : <button type="button" onClick={() => generateBuildPackage(item)} disabled={Boolean(buildingPackage) || stale || archived}>{buildingPackage === item.id ? <LoaderCircle size={13} className="spin" /> : <Sparkles size={13} />} Generate build package</button>}</div>)}</div> : null}
+        {blueprints.length ? <div className="consultation-history"><h4><Clock3 size={13} /> Approved blueprint history</h4>{blueprints.map((item) => <div key={item.id} className="consultation-blueprint-entry"><strong>Blueprint v{item.version}</strong><small>{new Date(item.approved_at).toLocaleDateString()}</small>{item.package_generated ? <span className="consultation-package-status">Build package generated</span> : hasImplementation ? <span className="consultation-package-status">Change-impact review required</span> : <button type="button" onClick={() => generateBuildPackage(item)} disabled={Boolean(buildingPackage) || stale || archived || item.id !== blueprints[0]?.id}>{buildingPackage === item.id ? <LoaderCircle size={13} className="spin" /> : <Sparkles size={13} />} Generate build package</button>}</div>)}</div> : null}
       </aside>
     </div>
   );
