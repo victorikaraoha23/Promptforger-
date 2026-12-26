@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { WorkflowPanel } from "@/components/workspace/WorkflowPanel";
+import { ConsultationPanel } from "@/components/workspace/ConsultationPanel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  Activity, ArrowRight,
+  Activity, ArrowRight, MessageSquareText,
   Check, ChevronDown, ChevronRight, CircleHelp,
   Command, Compass, FileCode2, FileText, FolderKanban, GitBranch,
   Layers3, LayoutDashboard, LifeBuoy, ListChecks, LogOut, Menu, MoreHorizontal,
@@ -49,6 +50,7 @@ type Project = {
 const navItems = [
   { label: "Overview", icon: LayoutDashboard },
   { label: "Projects", icon: FolderKanban, count: true },
+  { label: "Consultation", icon: MessageSquareText },
   { label: "Requirements", icon: FileText },
   { label: "Architecture", icon: Layers3 },
   { label: "Planning", icon: Compass },
@@ -642,7 +644,7 @@ export default function WorkspacePage() {
             <div>
               <div className="eyebrow"><span className="eyebrow-dot" /> YOUR DEVELOPMENT, WITH DIRECTION <span className="preview-badge">{dataLoading ? "SYNCING WORKSPACE" : "LIVE WORKSPACE DATA"}</span></div>
               <h1>{isOverview ? "Make the next step obvious." : activeNav === "Project detail" ? currentProject?.name ?? "Project workspace" : activeNav}</h1>
-              <p>{isOverview ? "A working plan for turning a product idea into clear, reviewable implementation steps." : activeNav === "Project detail" ? "A single place to understand the brief, see the current state and decide what comes next." : activeNav === "Projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Prompt Studio" ? "Reusable instructions for more consistent AI-assisted development." : activeNav === "Requirements" ? "Clarify the product, its users, constraints and open questions." : activeNav === "Architecture" ? "Review system boundaries and technical decisions before implementation." : activeNav === "Planning" ? "Shape the approved direction into phases, tasks and dependencies." : activeNav === "Tasks & Progress" ? "Track what is ready, underway, blocked and supported by evidence." : activeNav === "Settings" ? "Workspace preferences and account controls." : "A running history of the decisions and progress across your workspace."}</p>
+              <p>{isOverview ? "A working plan for turning a product idea into clear, reviewable implementation steps." : activeNav === "Project detail" ? "A single place to understand the brief, see the current state and decide what comes next." : activeNav === "Projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Consultation" ? "Work through the product and technical decisions with an experienced engineering partner." : activeNav === "Prompt Studio" ? "Reusable instructions for more consistent AI-assisted development." : activeNav === "Requirements" ? "Clarify the product, its users, constraints and open questions." : activeNav === "Architecture" ? "Review system boundaries and technical decisions before implementation." : activeNav === "Planning" ? "Shape the approved direction into phases, tasks and dependencies." : activeNav === "Tasks & Progress" ? "Track what is ready, underway, blocked and supported by evidence." : activeNav === "Settings" ? "Workspace preferences and account controls." : "A running history of the decisions and progress across your workspace."}</p>
             </div>
             <Button variant="primary" onClick={() => activeNav === "Requirements" && currentProject ? openNewRequirement() : setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> {activeNav === "Requirements" && currentProject ? "Add requirement" : "New project"}</Button>
           </div>
@@ -776,11 +778,13 @@ export default function WorkspacePage() {
               </div>
               <div className="requirements-footnote"><ShieldCheck size={15} /><span>Requirements are stored in your private project database and remain available across sessions.</span></div>
             </section>
+          ) : activeNav === "Consultation" ? (
+            <ConsultationPanel project={currentProject ?? null} onNotify={notify} onWorkspaceChanged={refreshOverview} />
           ) : activeNav === "Project detail" ? (
             <section className="project-detail">
               <div className="project-detail-top">
                 <button className="text-link" onClick={() => setActiveNav("Projects")}><ArrowRight size={13} className="back-arrow" /> All projects</button>
-                <div className="project-detail-actions"><button type="button" className="secondary-btn" onClick={openProjectEditor}>Edit details</button><button type="button" className="secondary-btn" disabled={projectActionBusy} onClick={archiveProject}>Archive</button><button type="button" className="danger-text-btn" disabled={projectActionBusy} onClick={deleteProject}>Delete</button></div>
+                <div className="project-detail-actions"><button type="button" className="primary-btn" onClick={() => setActiveNav("Consultation")}><MessageSquareText size={13} /> Start consultation</button><button type="button" className="secondary-btn" onClick={openProjectEditor}>Edit details</button><button type="button" className="secondary-btn" disabled={projectActionBusy} onClick={archiveProject}>Archive</button><button type="button" className="danger-text-btn" disabled={projectActionBusy} onClick={deleteProject}>Delete</button></div>
               </div>
               <div className="project-detail-hero">
                 <div className="project-detail-identity">
@@ -812,7 +816,7 @@ export default function WorkspacePage() {
                   <article className="detail-paper-card">
                     <div className="detail-card-heading"><div><span className="detail-kicker">03 / NEXT IN THE WORKFLOW</span><h3>Move the project forward</h3></div><Compass size={17} /></div>
                     <div className="detail-next-steps">
-                      <button onClick={() => setActiveNav("Requirements")}><span>01</span><div><strong>Clarify requirements</strong><small>Define users, capabilities, constraints and open questions.</small></div><ChevronRight size={15} /></button>
+                      <button onClick={() => setActiveNav("Consultation")}><span>01</span><div><strong>Start engineering consultation</strong><small>Discuss the product and let PromptForge recommend the right direction.</small></div><ChevronRight size={15} /></button>
                       <button onClick={() => setActiveNav("Architecture")}><span>02</span><div><strong>Review architecture</strong><small>Choose a suitable system shape and approve key decisions.</small></div><ChevronRight size={15} /></button>
                       <button onClick={() => setActiveNav("Planning")}><span>03</span><div><strong>Prepare the build plan</strong><small>Break approved work into ordered, testable tasks.</small></div><ChevronRight size={15} /></button>
                     </div>
