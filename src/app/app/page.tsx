@@ -36,7 +36,7 @@ const requirementPriorities: RequirementPriority[] = ["Must", "Should", "Could"]
 const requirementStatuses: RequirementStatus[] = ["Draft", "Needs review", "Approved"];
 
 type ProjectFile = { id: string; storage_path: string; file_name: string; mime_type: string; size_bytes: number };
-type ProjectJourneyState = { hasConsultation: boolean; hasApprovedDirection: boolean; taskCount: number };
+type ProjectJourneyState = { consultationStarted: boolean; hasConsultation: boolean; hasApprovedDirection: boolean; taskCount: number };
 
 type Project = {
   id: string;
@@ -185,17 +185,29 @@ export default function WorkspacePage() {
           supabase.from("project_activity").select("id, summary, created_at, project_id").in("project_id", projectIds).order("created_at", { ascending: false }).limit(5),
           supabase.from("requirements").select("id").in("project_id", projectIds),
           supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version, context_version").in("project_id", projectIds).order("version", { ascending: false }),
-          supabase.from("project_consultation_turns").select("project_id,context_version").in("project_id", projectIds),
-          supabase.from("project_blueprints").select("project_id, context_version, approved_at").in("project_id", projectIds),
+          supabase.from("project_consultation_turns").select("id,project_id,context_version,status,turn_number").in("project_id", projectIds).order("turn_number", { ascending: false }),
+          supabase.from("project_blueprints").select("project_id, context_version, consultation_turn_id, approved_at").in("project_id", projectIds),
         ]);
         const taskRows = taskResult.data ?? [];
         const journey: Record<string, ProjectJourneyState> = {};
         const contextVersionByProject = new Map(rows.map((project) => [project.id, project.context_version ?? 1]));
-        for (const projectId of projectIds) journey[projectId] = {
-          hasConsultation: (consultationResult.data ?? []).some((turn) => turn.project_id === projectId && turn.context_version === contextVersionByProject.get(projectId)),
-          hasApprovedDirection: (blueprintResult.data ?? []).some((blueprint) => blueprint.project_id === projectId && blueprint.context_version === contextVersionByProject.get(projectId) && Boolean(blueprint.approved_at)),
-          taskCount: taskRows.filter((task) => task.project_id === projectId && task.status !== "superseded").length,
-        };
+        const latestTurnByProject = new Map<string, { id: string; status: string }>();
+        for (const turn of consultationResult.data ?? []) {
+          if (turn.context_version === contextVersionByProject.get(turn.project_id) && !latestTurnByProject.has(turn.project_id)) {
+            latestTurnByProject.set(turn.project_id, { id: turn.id, status: turn.status });
+          }
+        }
+        for (const projectId of projectIds) {
+          const latestTurn = latestTurnByProject.get(projectId);
+          journey[projectId] = {
+            consultationStarted: Boolean(latestTurn),
+            hasConsultation: latestTurn?.status === "ready_for_review",
+            hasApprovedDirection: Boolean(latestTurn && (blueprintResult.data ?? []).some((blueprint) =>
+              blueprint.project_id === projectId && blueprint.context_version === contextVersionByProject.get(projectId)
+              && blueprint.consultation_turn_id === latestTurn.id && Boolean(blueprint.approved_at))),
+            taskCount: taskRows.filter((task) => task.project_id === projectId && task.status !== "superseded").length,
+          };
+        }
         setJourneyByProject(journey);
         setWorkspaceStats({ totalTasks: taskRows.length, completedTasks: taskRows.filter((task) => task.status === "completed").length, prompts: taskRows.filter((task) => Boolean(task.prompt)).length, requirements: requirementResult.data?.length ?? 0 });
         setNextTasks(taskRows.filter((task) => task.status !== "completed").slice(0, 3) as Array<{ id: string; title: string; description: string; phase: string; status: string; project_id: string }>);
@@ -366,18 +378,30 @@ export default function WorkspacePage() {
       supabase.from("project_activity").select("id, summary, created_at, project_id").in("project_id", ids).order("created_at", { ascending: false }).limit(5),
       supabase.from("requirements").select("*").in("project_id", ids),
       supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version, context_version").in("project_id", ids).order("version", { ascending: false }),
-      supabase.from("project_consultation_turns").select("project_id,context_version").in("project_id", ids),
-      supabase.from("project_blueprints").select("project_id, context_version, approved_at").in("project_id", ids),
+      supabase.from("project_consultation_turns").select("id,project_id,context_version,status,turn_number").in("project_id", ids).order("turn_number", { ascending: false }),
+      supabase.from("project_blueprints").select("project_id, context_version, consultation_turn_id, approved_at").in("project_id", ids),
     ]);
     if (taskResult.error || activityResult.error || requirementResult.error || analysisResult.error || consultationResult.error || blueprintResult.error) { notify("Some workspace overview metrics could not be refreshed."); return; }
     const tasks = taskResult.data ?? [];
     const journey: Record<string, ProjectJourneyState> = {};
     const contextVersionByProject = new Map(rows.map((project) => [project.id, project.context_version ?? 1]));
-    for (const projectId of ids) journey[projectId] = {
-      hasConsultation: (consultationResult.data ?? []).some((turn) => turn.project_id === projectId && turn.context_version === contextVersionByProject.get(projectId)),
-      hasApprovedDirection: (blueprintResult.data ?? []).some((blueprint) => blueprint.project_id === projectId && blueprint.context_version === contextVersionByProject.get(projectId) && Boolean(blueprint.approved_at)),
-      taskCount: tasks.filter((task) => task.project_id === projectId && task.status !== "superseded").length,
-    };
+    const latestTurnByProject = new Map<string, { id: string; status: string }>();
+    for (const turn of consultationResult.data ?? []) {
+      if (turn.context_version === contextVersionByProject.get(turn.project_id) && !latestTurnByProject.has(turn.project_id)) {
+        latestTurnByProject.set(turn.project_id, { id: turn.id, status: turn.status });
+      }
+    }
+    for (const projectId of ids) {
+      const latestTurn = latestTurnByProject.get(projectId);
+      journey[projectId] = {
+        consultationStarted: Boolean(latestTurn),
+        hasConsultation: latestTurn?.status === "ready_for_review",
+        hasApprovedDirection: Boolean(latestTurn && (blueprintResult.data ?? []).some((blueprint) =>
+          blueprint.project_id === projectId && blueprint.context_version === contextVersionByProject.get(projectId)
+          && blueprint.consultation_turn_id === latestTurn.id && Boolean(blueprint.approved_at))),
+        taskCount: tasks.filter((task) => task.project_id === projectId && task.status !== "superseded").length,
+      };
+    }
     setJourneyByProject(journey);
     setWorkspaceStats({ totalTasks: tasks.length, completedTasks: tasks.filter((task) => task.status === "completed").length, prompts: tasks.filter((task) => Boolean(task.prompt)).length, requirements: requirementResult.data?.length ?? 0 });
     const groupedRequirements: Record<string, Requirement[]> = {};
@@ -687,6 +711,7 @@ export default function WorkspacePage() {
             <ProjectJourney
               projectName={currentProject.name}
               activeSection={activeNav}
+              consultationStarted={Boolean(currentJourney?.consultationStarted)}
               hasConsultation={Boolean(currentJourney?.hasConsultation)}
               hasApprovedDirection={Boolean(currentJourney?.hasApprovedDirection)}
               hasImplementationPlan={Boolean(stageStatus[`${currentProject.id}:roadmap`])}
