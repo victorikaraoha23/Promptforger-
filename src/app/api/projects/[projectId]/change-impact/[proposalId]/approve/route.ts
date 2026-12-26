@@ -90,7 +90,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: "The generated change package referenced an unknown requirement. No project data was changed." }, { status: 502 });
     }
     const allowedDependencyKeys = new Set([...taskByKey.keys(), ...addedKeys]);
-    if (payload.taskChanges.some((item) => item.action === "add" && item.dependsOn.some((key) => !allowedDependencyKeys.has(key)))) {
+    if (payload.taskChanges.some((item) => item.action === "add" && (item.dependsOn.includes(item.key) || item.dependsOn.some((key) => !allowedDependencyKeys.has(key))))) {
       return NextResponse.json({ error: "The generated change package contains an unknown task dependency. No project data was changed." }, { status: 502 });
     }
 
