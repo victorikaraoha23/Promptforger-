@@ -55,6 +55,7 @@ const statusOptions = [
   { value: "in_progress", label: "In progress" },
   { value: "blocked", label: "Blocked" },
   { value: "completed", label: "Completed" },
+  { value: "superseded", label: "Superseded" },
 ];
 
 export function WorkflowPanel({
@@ -90,7 +91,7 @@ export function WorkflowPanel({
       supabase.from("project_tasks").select("*").eq("project_id", projectId).order("position"),
       supabase.from("project_activity").select("id, event_type, summary, created_at")
         .eq("project_id", projectId).order("created_at", { ascending: false }).limit(30),
-      supabase.from("requirements").select("title").eq("project_id", projectId),
+      supabase.from("requirements").select("title").eq("project_id", projectId).neq("status", "Superseded"),
       supabase.from("project_roadmap_archives").select("id, roadmap_version, context_version, reason, task_count, completed_task_count, created_at")
         .eq("project_id", projectId).order("created_at", { ascending: false }),
     ]);
@@ -155,8 +156,9 @@ export function WorkflowPanel({
   const tasksStale = tasks.some((task) => task.context_version !== currentContextVersion);
   const discoveryApproved = Boolean(analyses.discovery?.approved_at) && !discoveryStale;
   const architectureApproved = Boolean(analyses.architecture?.approved_at) && !architectureStale && analyses.architecture?.source_version === analyses.discovery?.version;
-  const completedCount = tasks.filter((task) => task.status === "completed").length;
-  const progress = tasks.length ? Math.round(completedCount / tasks.length * 100) : 0;
+  const activeTasks = tasks.filter((task) => task.status !== "superseded");
+  const completedCount = activeTasks.filter((task) => task.status === "completed").length;
+  const progress = activeTasks.length ? Math.round(completedCount / activeTasks.length * 100) : 0;
   const dependenciesByTask = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const dependency of dependencies) map.set(dependency.task_id, [...(map.get(dependency.task_id) ?? []), dependency.depends_on_task_id]);
@@ -310,7 +312,7 @@ export function WorkflowPanel({
       discoveryAnswers: analyses.discovery?.answers,
       architecture,
       roadmap,
-      tasks,
+      tasks: activeTasks,
       dependencies,
     });
     const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
@@ -336,7 +338,7 @@ export function WorkflowPanel({
         overview: architecture.overview,
         recommendedStack: architecture.recommendedStack,
       } : undefined,
-      tasks,
+      tasks: activeTasks,
       dependencies,
       activity,
     });
@@ -477,8 +479,8 @@ export function WorkflowPanel({
     return (
       <section className="workflow-section">
         {tasksStale ? <div className="workflow-gate"><LockKeyhole size={14} /><span>These tasks were generated from older project inputs. Task updates are blocked until a current roadmap is generated.</span></div> : null}
-        <div className="workflow-heading"><div><span className="detail-kicker">IMPLEMENTATION / PROGRESS LOG</span><h2>Make progress visible, not assumed.</h2><p>Task completion is recorded from your report. PromptForge does not execute code or independently verify test results.</p></div><div className="workflow-progress"><strong>{progress}%</strong><span>{completedCount} / {tasks.length} complete</span><div><i style={{ width: `${progress}%` }} /></div></div></div>
-        {tasks.length ? <div className="workflow-task-list">{tasks.map((task, index) => {
+        <div className="workflow-heading"><div><span className="detail-kicker">IMPLEMENTATION / PROGRESS LOG</span><h2>Make progress visible, not assumed.</h2><p>Task completion is recorded from your report. PromptForge does not execute code or independently verify test results.</p></div><div className="workflow-progress"><strong>{progress}%</strong><span>{completedCount} / {activeTasks.length} active tasks complete</span><div><i style={{ width: `${progress}%` }} /></div></div></div>
+        {activeTasks.length ? <div className="workflow-task-list">{activeTasks.map((task, index) => {
           const prereqs = dependenciesByTask.get(task.id) ?? [];
           const blockedBy = prereqs.map((id) => taskById.get(id)).filter((item): item is Task => Boolean(item && item.status !== "completed"));
           const draft = taskDrafts[task.id] ?? { blocker: task.blocker ?? "", notes: task.notes ?? "", evidence: task.evidence ?? "" };
@@ -498,9 +500,9 @@ export function WorkflowPanel({
                 <button className="secondary-btn" disabled={Boolean(busy)} onClick={() => updateTask(task, { blocker: draft.blocker, notes: draft.notes, evidence: draft.evidence })}>Save work notes</button>
               </details>
             </div>
-            <div className="workflow-task-controls"><select aria-label={`Status for ${task.title}`} value={task.status} disabled={Boolean(busy)} onChange={(event) => updateTask(task, { status: event.target.value, blocker: draft.blocker, notes: draft.notes, evidence: draft.evidence })}>{statusOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select><small>{task.status === "completed" ? "User-reported complete" : task.status.replaceAll("_", " ")}</small></div>
+            <div className="workflow-task-controls"><select aria-label={`Status for ${task.title}`} value={task.status} disabled={Boolean(busy) || task.status === "superseded"} onChange={(event) => updateTask(task, { status: event.target.value, blocker: draft.blocker, notes: draft.notes, evidence: draft.evidence })}>{statusOptions.map((option) => <option value={option.value} key={option.value} disabled={option.value === "superseded"}>{option.label}</option>)}</select><small>{task.status === "completed" ? "User-reported complete" : task.status.replaceAll("_", " ")}</small></div>
           </article>;
-        })}</div> : <EmptyStage title="No tasks yet" body="Generate and approve an architecture, then create the implementation roadmap." actionLabel="Open planning" onAction={() => onNavigate("Planning")} />}
+        })}</div> : tasks.length ? <div className="workflow-gate"><LockKeyhole size={14} /><span>All roadmap tasks have been superseded. Their prior versions remain in project history; approve a new change or restore the intended scope.</span></div> : <EmptyStage title="No tasks yet" body="Generate and approve an architecture, then create the implementation roadmap." actionLabel="Open planning" onAction={() => onNavigate("Planning")} />}
       </section>
     );
   }
@@ -508,8 +510,8 @@ export function WorkflowPanel({
   if (section === "Prompt Studio") {
     return (
       <section className="workflow-section">
-        <div className="workflow-heading"><div><span className="detail-kicker">PROMPT STUDIO / CODING HANDOFF</span><h2>One focused instruction at a time.</h2><p>Copy a task prompt into Cursor, Claude Code, Copilot or another coding assistant. Every prompt is generated from your approved plan.</p></div><div className="project-detail-actions"><span className="workflow-count">{tasks.filter((task) => task.prompt).length} prompts</span><button className="secondary-btn" onClick={() => void copyProjectHandoff()}><Clipboard size={13} /> Copy handoff</button><button className="secondary-btn" disabled={!tasks.length} onClick={downloadImplementationPlan}><Download size={13} /> Export build plan</button></div></div>
-        {tasks.filter((task) => task.prompt).length ? <div className="workflow-prompt-list">{tasks.filter((task) => task.prompt).map((task, index) => <article className="workflow-prompt" key={task.id}><div className="workflow-paper-top"><span>PROMPT / {String(index + 1).padStart(2, "0")}</span><span>{task.phase}</span></div><h3>{task.title}</h3><p>{task.description}</p><pre>{task.prompt}</pre><div className="workflow-actions"><span className="workflow-muted">{task.status.replaceAll("_", " ")}</span><button className="primary-btn" onClick={() => copyPrompt(task.prompt)}><Clipboard size={13} /> Copy prompt</button></div></article>)}</div> : <EmptyStage title="No coding prompts yet" body="Generate the roadmap to create prompts with context, constraints and verification criteria." actionLabel="Open planning" onAction={() => onNavigate("Planning")} />}
+        <div className="workflow-heading"><div><span className="detail-kicker">PROMPT STUDIO / CODING HANDOFF</span><h2>One focused instruction at a time.</h2><p>Copy a task prompt into Cursor, Claude Code, Copilot or another coding assistant. Every prompt is generated from your approved plan.</p></div><div className="project-detail-actions"><span className="workflow-count">{activeTasks.filter((task) => task.prompt).length} prompts</span><button className="secondary-btn" onClick={() => void copyProjectHandoff()}><Clipboard size={13} /> Copy handoff</button><button className="secondary-btn" disabled={!tasks.length} onClick={downloadImplementationPlan}><Download size={13} /> Export build plan</button></div></div>
+        {activeTasks.filter((task) => task.prompt).length ? <div className="workflow-prompt-list">{activeTasks.filter((task) => task.prompt).map((task, index) => <article className="workflow-prompt" key={task.id}><div className="workflow-paper-top"><span>PROMPT / {String(index + 1).padStart(2, "0")}</span><span>{task.phase}</span></div><h3>{task.title}</h3><p>{task.description}</p><pre>{task.prompt}</pre><div className="workflow-actions"><span className="workflow-muted">{task.status.replaceAll("_", " ")}</span><button className="primary-btn" onClick={() => copyPrompt(task.prompt)}><Clipboard size={13} /> Copy prompt</button></div></article>)}</div> : <EmptyStage title="No coding prompts yet" body="Generate the roadmap to create prompts with context, constraints and verification criteria." actionLabel="Open planning" onAction={() => onNavigate("Planning")} />}
       </section>
     );
   }
