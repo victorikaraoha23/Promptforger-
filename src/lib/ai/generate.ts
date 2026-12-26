@@ -49,25 +49,35 @@ export async function generateProjectStage(input: {
     { type: "text" as const, text: prompt },
     ...(input.imageParts ?? []).slice(0, 4).map((part) => ({ type: "image" as const, image: part.data, mediaType: part.mediaType })),
   ];
-  const schema = input.stage === "discovery" ? discoverySchema : input.stage === "architecture" ? architectureSchema : roadmapModelSchema;
-  const generated = await generateStructuredObject({
+  let normalized: DiscoveryOutput | ArchitectureOutput | ReturnType<typeof normalizeRoadmapIdentifiers>;
+  let usage: { inputTokens: number | null; outputTokens: number | null };
+
+  const generationOptions = {
     model: MODEL,
-    schema,
     instructions: baseRules,
     content,
-    // A roadmap contains many records. Give it enough output budget and constrain its
-    // requested size in the prompt so it does not get truncated halfway through JSON.
     maxOutputTokens: input.stage === "roadmap" ? 14_000 : 8_000,
-  });
+  };
 
-  const normalized = input.stage === "roadmap"
-    ? normalizeRoadmapIdentifiers(generated.output as RoadmapModelOutput)
-    : generated.output as DiscoveryOutput | ArchitectureOutput;
+  if (input.stage === "discovery") {
+    const generated = await generateStructuredObject({ ...generationOptions, schema: discoverySchema });
+    normalized = generated.output;
+    usage = generated.usage;
+  } else if (input.stage === "architecture") {
+    const generated = await generateStructuredObject({ ...generationOptions, schema: architectureSchema });
+    normalized = generated.output;
+    usage = generated.usage;
+  } else {
+    const generated = await generateStructuredObject({ ...generationOptions, schema: roadmapModelSchema });
+    normalized = normalizeRoadmapIdentifiers(generated.output);
+    usage = generated.usage;
+  }
+
   return {
     content: normalized,
     model: MODEL,
-    inputTokens: generated.usage.inputTokens,
-    outputTokens: generated.usage.outputTokens,
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
   };
 }
 
