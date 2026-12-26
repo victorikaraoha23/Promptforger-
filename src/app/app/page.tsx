@@ -201,12 +201,6 @@ export default function WorkspacePage() {
         const taskRows = taskResult.data ?? [];
         const journey: Record<string, ProjectJourneyState> = {};
         const contextVersionByProject = new Map(rows.map((project) => [project.id, project.context_version ?? 1]));
-        const latestTurnByProject = new Map<string, { id: string; status: string }>();
-        for (const turn of consultationResult.data ?? []) {
-          if (turn.context_version === contextVersionByProject.get(turn.project_id) && !latestTurnByProject.has(turn.project_id)) {
-            latestTurnByProject.set(turn.project_id, { id: turn.id, status: turn.status });
-          }
-        }
         for (const projectId of projectIds) {
           journey[projectId] = deriveProjectJourneyState({
             projectId,
@@ -394,12 +388,6 @@ export default function WorkspacePage() {
     const tasks = taskResult.data ?? [];
     const journey: Record<string, ProjectJourneyState> = {};
     const contextVersionByProject = new Map(rows.map((project) => [project.id, project.context_version ?? 1]));
-    const latestTurnByProject = new Map<string, { id: string; status: string }>();
-    for (const turn of consultationResult.data ?? []) {
-      if (turn.context_version === contextVersionByProject.get(turn.project_id) && !latestTurnByProject.has(turn.project_id)) {
-        latestTurnByProject.set(turn.project_id, { id: turn.id, status: turn.status });
-      }
-    }
     for (const projectId of ids) {
       journey[projectId] = deriveProjectJourneyState({
         projectId,
