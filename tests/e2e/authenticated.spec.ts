@@ -14,7 +14,7 @@ async function readOwnedProjectFile(page: import("@playwright/test").Page, proje
   // Supabase SSR persists the browser session in cookies, not localStorage.
   const cookies = await page.context().cookies();
   const authCookies = cookies
-    .filter(({ name }) => /^sb-.+-auth-token(?:\\.\\d+)?$/.test(name))
+    .filter(({ name }) => /^sb-.+-auth-token(?:\.\d+)?$/.test(name))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const session = (() => {
     if (authCookies.length === 0) return null;
