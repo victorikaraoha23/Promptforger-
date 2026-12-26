@@ -2,8 +2,8 @@ import { generateText, Output } from "ai";
 import { redactSensitiveText } from "@/lib/project-sources";
 import { createTestGeneration } from "./test-fixtures";
 import {
-  architectureSchema, discoverySchema, roadmapSchema,
-  type ArchitectureOutput, type DiscoveryOutput, type RoadmapOutput,
+  architectureSchema, discoverySchema, roadmapModelSchema, normalizeRoadmapIdentifiers,
+  type ArchitectureOutput, type DiscoveryOutput, type RoadmapModelOutput,
 } from "./schemas";
 
 export type GenerationStage = "discovery" | "architecture" | "roadmap";
@@ -42,22 +42,25 @@ export async function generateProjectStage(input: {
   }
 
   const prompt = redactSensitiveText(buildPrompt(input));
-  const content = [
+  const messageContent = [
     { type: "text" as const, text: prompt },
     ...(input.imageParts ?? []).slice(0, 4).map((part) => ({ type: "image" as const, image: part.data, mediaType: part.mediaType })),
   ];
-  const schema = input.stage === "discovery" ? discoverySchema : input.stage === "architecture" ? architectureSchema : roadmapSchema;
+  const schema = input.stage === "discovery" ? discoverySchema : input.stage === "architecture" ? architectureSchema : roadmapModelSchema;
   const result = await generateText({
     model: MODEL,
     system: baseRules,
-    messages: [{ role: "user", content }],
+    messages: [{ role: "user", content: messageContent }],
     output: Output.object({ schema }),
     maxOutputTokens: input.stage === "roadmap" ? 9000 : 6500,
     abortSignal: AbortSignal.timeout(90_000),
   });
   if (!result.output) throw new Error("The model did not return a complete, valid plan. Please retry.");
+  const content = input.stage === "roadmap"
+    ? normalizeRoadmapIdentifiers(result.output as RoadmapModelOutput)
+    : result.output as DiscoveryOutput | ArchitectureOutput;
   return {
-    content: result.output as DiscoveryOutput | ArchitectureOutput | RoadmapOutput,
+    content,
     model: MODEL,
     inputTokens: result.usage.inputTokens ?? null,
     outputTokens: result.usage.outputTokens ?? null,
