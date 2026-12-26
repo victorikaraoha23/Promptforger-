@@ -13,7 +13,7 @@ export function getAIErrorMessage(error: unknown, operation: "planning" | "consu
   console.error(`[promptforge:${operation}] AI request failed`, safeLog);
 
   if (name.includes("GatewayAuthentication") || statusCode === 401 || statusCode === 403 || /authentication.*(required|failed)|unauthorized/i.test(message)) {
-    return "The AI service is not connected to this deployment. Enable Vercel AI Gateway OIDC for this project, then retry.";
+    return "The AI service could not authenticate this deployment. Check the project's Vercel AI Gateway OIDC setting and ensure any AI_GATEWAY_API_KEY override is valid or unset.";
   }
   if (statusCode === 402 || /quota|credit balance|payment required|budget exceeded/i.test(message)) {
     return "The AI service has reached its available credit or spending limit. Check the AI Gateway billing and budget settings.";
