@@ -24,7 +24,7 @@ const taskAdd = z.object({
   acceptanceCriteria: z.array(z.string().min(3).max(240)).min(2).max(8),
   verification: z.string().min(8).max(800),
   prompt: z.string().min(80).max(7000),
-  dependsOn: z.array(z.string().regex(/^[a-z0-9-]{2,40}$/)).max(8),
+  dependsOn: z.array(z.string().regex(/^[a-z0-9-]{2,40}$/)).max(8).refine((keys) => new Set(keys).size === keys.length, "Dependencies must be unique"),
 });
 const taskSupersede = z.object({
   action: z.literal("supersede"),
