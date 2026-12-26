@@ -131,3 +131,19 @@ test("blueprint build-package endpoint rejects unauthenticated requests", async 
   const response = await request.post("/api/projects/not-a-project/blueprints/not-a-blueprint/build-package");
   expect(response.status()).toBe(401);
 });
+
+test("password recovery and SaaS information pages are reachable", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: /forgot password/i }).click();
+  await expect(page.getByRole("heading", { name: /reset your password/i })).toBeVisible();
+  await expect(page.getByLabel("Email address")).toBeVisible();
+  await expect(page.getByLabel("Password")).toHaveCount(0);
+  await page.goto("/reset-password");
+  await expect(page.getByRole("heading", { name: /choose a new password/i })).toBeVisible();
+  await page.goto("/pricing");
+  await expect(page.getByRole("heading", { name: /clear direction before you build/i })).toBeVisible();
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: "Privacy policy" })).toBeVisible();
+  await page.goto("/terms");
+  await expect(page.getByRole("heading", { name: "Terms of service" })).toBeVisible();
+});
