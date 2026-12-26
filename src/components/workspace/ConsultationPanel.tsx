@@ -267,19 +267,35 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
           <>
             <div className="consultation-proposal-status"><span className={latestTurn.status === "ready_for_review" ? "proposal-status-ready" : "proposal-status-input"}>{latestTurn.status === "ready_for_review" ? "Ready for your review" : "Clarification needed"}</span><small>Based on turn {latestTurn.turn_number}</small></div>
             {showProposal ? <div className="consultation-proposal-content">
-              <section><h4>Product outcome</h4><p>{proposal.productSummary}</p></section>
-              <section><h4>Who it serves</h4>{proposal.targetUsers.map((item) => <div className="proposal-list-item" key={item.role}><strong>{item.role}</strong><p>{item.need}</p></div>)}</section>
-              <section><h4>Core capabilities</h4>{proposal.coreCapabilities.map((item) => <div className="proposal-list-item" key={item.name}><div className="proposal-item-title"><strong>{item.name}</strong><small>{item.priority}</small></div><p>{item.outcome}</p></div>)}</section>
-              <section><h4>Architecture</h4><p>{proposal.architecture.style}</p>{proposal.architecture.components.map((item) => <div className="proposal-list-item" key={item.name}><strong>{item.name}</strong><p>{item.responsibility}</p></div>)}</section>
-              <section><h4>Recommended technology</h4>{proposal.architecture.stack.map((item) => <div className="proposal-list-item" key={item.layer}><strong>{item.layer}: {item.choice}</strong><p>{item.reason}</p></div>)}</section>
-              {proposal.architecture.dataModel.length ? <section><h4>Information the product stores</h4>{proposal.architecture.dataModel.map((item) => <div className="proposal-list-item" key={item.entity}><strong>{item.entity}</strong><p>{item.purpose}</p></div>)}</section> : null}
-              {proposal.architecture.integrations.length ? <section><h4>External services</h4>{proposal.architecture.integrations.map((item) => <div className="proposal-list-item" key={item.name}><strong>{item.name}</strong><p>{item.purpose}</p></div>)}</section> : null}
-              {proposal.securityAndPrivacy.length ? <section><h4>Security & privacy</h4><ul>{proposal.securityAndPrivacy.map((item) => <li key={item}>{item}</li>)}</ul></section> : null}
-              {proposal.risks.length ? <section><h4>Risks & responses</h4>{proposal.risks.map((item) => <div className="proposal-list-item" key={item.risk}><strong>{item.risk}</strong><p>{item.response}</p></div>)}</section> : null}
-              {proposal.assumptions.length ? <section><h4>Working assumptions</h4><ul>{proposal.assumptions.map((item) => <li key={item}>{item}</li>)}</ul></section> : null}
-              {proposal.openQuestions.length ? <section><h4>Open questions</h4>{proposal.openQuestions.map((item, index) => <div className="proposal-list-item" key={index}><strong>{item.question}</strong><p>{item.whyItMatters}</p><small>{item.blocking ? "Blocks approval" : "Can be decided later"}</small></div>)}</section> : null}
-              <section><h4>Delivery approach</h4>{proposal.deliveryApproach.map((item) => <div className="proposal-list-item" key={item.phase}><strong>{item.phase}</strong><p>{item.outcome}</p></div>)}</section>
-              <section><h4>Cost & complexity</h4><p>{proposal.costAndComplexity}</p></section>
+              <div className="proposal-report-group">
+                <div className="proposal-report-label">01 / Product brief</div>
+                <section><h4>Product outcome</h4><p>{proposal.productSummary}</p></section>
+                <section><h4>Who it serves</h4>{proposal.targetUsers.map((item) => <div className="proposal-list-item" key={item.role}><strong>{item.role}</strong><p>{item.need}</p></div>)}</section>
+              </div>
+              <div className="proposal-report-group">
+                <div className="proposal-report-label">02 / Product scope</div>
+                <section><h4>Core capabilities</h4>{proposal.coreCapabilities.map((item) => <div className="proposal-list-item" key={item.name}><div className="proposal-item-title"><strong>{item.name}</strong><small>{item.priority}</small></div><p>{item.outcome}</p></div>)}</section>
+              </div>
+              <div className="proposal-report-group">
+                <div className="proposal-report-label">03 / Technical design</div>
+                <section><h4>Architecture</h4><p>{proposal.architecture.style}</p>{proposal.architecture.components.map((item) => <div className="proposal-list-item" key={item.name}><strong>{item.name}</strong><p>{item.responsibility}</p></div>)}</section>
+                <section><h4>Recommended technology</h4>{proposal.architecture.stack.map((item) => <div className="proposal-list-item" key={item.layer}><strong>{item.layer}: {item.choice}</strong><p>{item.reason}</p></div>)}</section>
+                {proposal.architecture.dataModel.length ? <section><h4>Data model</h4>{proposal.architecture.dataModel.map((item) => <div className="proposal-list-item" key={item.entity}><strong>{item.entity}</strong><p>{item.purpose}</p></div>)}</section> : null}
+                {proposal.architecture.integrations.length ? <section><h4>External services</h4>{proposal.architecture.integrations.map((item) => <div className="proposal-list-item" key={item.name}><strong>{item.name}</strong><p>{item.purpose}</p></div>)}</section> : null}
+              </div>
+              <div className="proposal-report-group">
+                <div className="proposal-report-label">04 / Delivery & operations</div>
+                {proposal.securityAndPrivacy.length ? <section><h4>Security & privacy</h4><ul>{proposal.securityAndPrivacy.map((item) => <li key={item}>{item}</li>)}</ul></section> : null}
+                {proposal.risks.length ? <section><h4>Risks & mitigations</h4>{proposal.risks.map((item) => <div className="proposal-list-item" key={item.risk}><strong>{item.risk}</strong><p>{item.response}</p></div>)}</section> : null}
+                {proposal.assumptions.length ? <section><h4>Working assumptions</h4><ul>{proposal.assumptions.map((item) => <li key={item}>{item}</li>)}</ul></section> : null}
+                <section><h4>Delivery approach</h4>{proposal.deliveryApproach.map((item) => <div className="proposal-list-item" key={item.phase}><strong>{item.phase}</strong><p>{item.outcome}</p></div>)}</section>
+                <section><h4>Cost & complexity</h4><p>{proposal.costAndComplexity}</p></section>
+              </div>
+              {proposal.openQuestions.length ? <section className="consultation-decisions">
+                <div className="consultation-decisions-heading"><div><span>SEPARATE FROM PRODUCT SCOPE</span><h4>Decisions to confirm</h4></div><small>{proposal.openQuestions.length} open</small></div>
+                <p className="consultation-decisions-description">These are unresolved choices, not product requirements. Blocking decisions must be answered before approval; the rest can be settled during implementation.</p>
+                {proposal.openQuestions.map((item, index) => <div className="consultation-decision-item" key={index}><div><strong>{item.question}</strong><span className={item.blocking ? "decision-blocking" : "decision-later"}>{item.blocking ? "Blocks approval" : "Can decide later"}</span></div><p>{item.whyItMatters}</p></div>)}
+              </section> : null}
             </div> : null}
             <button type="button" className="consultation-approve" onClick={approveProposal} disabled={latestTurn.status !== "ready_for_review" || latestTurnApproved || approving || stale || archived || loading}>
               {approving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {approving ? "Approving…" : latestTurnApproved ? "Direction approved" : "Approve this direction"}
