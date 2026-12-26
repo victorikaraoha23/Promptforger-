@@ -11,12 +11,23 @@ const authenticatedE2EConfigured = Boolean(
 
 
 async function readOwnedProjectFile(page: import("@playwright/test").Page, projectName: string) {
-  const session = await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((item) => item.endsWith("-auth-token"));
-    if (!key) return null;
-    try { return JSON.parse(localStorage.getItem(key) ?? "null") as { access_token?: string } | null; }
-    catch { return null; }
-  });
+  // Supabase SSR persists the browser session in cookies, not localStorage.
+  const cookies = await page.context().cookies();
+  const authCookies = cookies
+    .filter(({ name }) => /^sb-.+-auth-token(?:\\.\\d+)?$/.test(name))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const session = (() => {
+    if (authCookies.length === 0) return null;
+    try {
+      const encoded = authCookies.map(({ value }) => decodeURIComponent(value)).join("");
+      const payload = encoded.startsWith("base64-")
+        ? Buffer.from(encoded.slice("base64-".length), "base64").toString("utf8")
+        : encoded;
+      return JSON.parse(payload) as { access_token?: string } | null;
+    } catch {
+      return null;
+    }
+  })();
   expect(session?.access_token, "Supabase browser session should be available").toBeTruthy();
   const headers = { apikey: supabaseKey!, Authorization: `Bearer ${session!.access_token}` };
   const projectsResponse = await page.request.get(
@@ -130,8 +141,11 @@ test.describe("authenticated project workflow", () => {
       await archivedRoadmap.locator("summary").click();
       await expect(archivedRoadmap).toContainText("Persist project context and ownership");
       await expect(archivedRoadmap).toContainText("in progress");
-      await archivedRoadmap.getByText("View archived coding prompt").click();
-      await expect(archivedRoadmap.locator("pre")).toContainText("Implement owner-scoped project context persistence");
+      const archivedTask = archivedRoadmap
+        .locator(".workflow-list-item")
+        .filter({ has: page.locator("strong", { hasText: firstTaskTitle }) });
+      await archivedTask.getByText("View archived coding prompt").click();
+      await expect(archivedTask.locator("pre")).toContainText("Implement owner-scoped project context persistence");
       await expect(archivedRoadmap.locator("select, input, textarea, button")).toHaveCount(0);
 
       // The reset increments project context, so discovery and architecture must be regenerated.
