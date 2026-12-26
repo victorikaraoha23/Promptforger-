@@ -73,7 +73,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     const latestTurn = loadedTurns[loadedTurns.length - 1];
     const contextChanged = Boolean(latestTurn && latestTurn.context_version !== project.context_version);
     const previousTurns = contextChanged ? [] : loadedTurns;
-    if ((latestTurn?.turn_number ?? 0) >= 40) return NextResponse.json({ error: "This consultation has reached its 40-turn limit. Start a new project consultation to keep the discussion focused." }, { status: 409 });
+    if ((latestTurn?.turn_number ?? 0) >= 100) return NextResponse.json({ error: "This consultation has reached its 100-turn limit. Start a new project consultation to keep the discussion focused." }, { status: 409 });
 
     if (process.env.PROMPTFORGE_TEST_AI !== "true" || process.env.CI !== "true" || process.env.VERCEL === "1") {
       const { data: reserved, error: usageError } = await supabase.rpc("reserve_generation_usage");
