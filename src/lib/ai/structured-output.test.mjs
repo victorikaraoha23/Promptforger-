@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { NoObjectGeneratedError } from "ai";
+import { z } from "zod";
+import { generateStructuredObject } from "./structured-output.ts";
+
+const schema = z.object({ answer: z.string().min(1) });
+const validResult = {
+  output: { answer: "works" },
+  usage: { inputTokens: 12, outputTokens: 7 },
+};
+
+function invalidStructuredOutputError() {
+  // The retry policy intentionally keys off the AI SDK's error class.
+  return Object.assign(Object.create(NoObjectGeneratedError.prototype), {});
+}
+
+function generationStub(implementation) {
+  const calls = [];
+  const generate = async (options) => {
+    calls.push(options);
+    return implementation(options, calls.length);
+  };
+  return { generate, calls };
+}
+
+function input(generate, extra = {}) {
+  return {
+    model: "test/model",
+    schema,
+    instructions: "Return an object.",
+    content: [{ type: "text", text: "Question" }],
+    maxOutputTokens: 1000,
+    generate,
+    ...extra,
+  };
+}
+
+test("recovers once after invalid structured output and returns the valid result", async () => {
+  const stub = generationStub(async (_options, call) => {
+    if (call === 1) throw invalidStructuredOutputError();
+    return validResult;
+  });
+
+  const result = await generateStructuredObject(input(stub.generate));
+
+  assert.deepEqual(result.output, validResult.output);
+  assert.equal(stub.calls.length, 2);
+  assert.match(stub.calls[1].messages[0].content[0].text, /RESPONSE RECOVERY/);
+  assert.equal(stub.calls[1].maxOutputTokens, 1350);
+});
+
+test("does not make a third attempt when the recovery response is invalid", async () => {
+  const error = invalidStructuredOutputError();
+  const stub = generationStub(async () => { throw error; });
+
+  await assert.rejects(generateStructuredObject(input(stub.generate)), (caught) => caught === error);
+  assert.equal(stub.calls.length, 2);
+});
+
+test("does not retry authentication, billing, or rate-limit failures", async (t) => {
+  for (const message of ["Unauthorized: invalid API key", "Billing quota exceeded", "Rate limit exceeded"]) {
+    await t.test(message, async () => {
+      const stub = generationStub(async () => { throw new Error(message); });
+      await assert.rejects(generateStructuredObject(input(stub.generate)), new RegExp(message));
+      assert.equal(stub.calls.length, 1);
+    });
+  }
+});
+
+test("preserves image and file parts unchanged during the recovery attempt", async () => {
+  const image = new Uint8Array([1, 2, 3]);
+  const file = new Uint8Array([4, 5, 6]);
+  const originalParts = [
+    { type: "text", text: "Question" },
+    { type: "image", image, mediaType: "image/png" },
+    { type: "file", data: file, mediaType: "application/pdf" },
+  ];
+  const stub = generationStub(async (_options, call) => {
+    if (call === 1) throw invalidStructuredOutputError();
+    return validResult;
+  });
+
+  await generateStructuredObject(input(stub.generate, { content: originalParts }));
+
+  const retryParts = stub.calls[1].messages[0].content;
+  assert.equal(retryParts[1], originalParts[1]);
+  assert.equal(retryParts[2], originalParts[2]);
+  assert.equal(retryParts[1].image, image);
+  assert.equal(retryParts[2].data, file);
+});
+
+test("uses one shared deadline instead of resetting the full timeout for a retry", async () => {
+  const stub = generationStub(async (_options, call) => {
+    if (call === 1) {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      throw invalidStructuredOutputError();
+    }
+    return validResult;
+  });
+  const startedAt = Date.now();
+
+  await generateStructuredObject(input(stub.generate, { timeoutMs: 200 }));
+
+  const elapsed = Date.now() - startedAt;
+  assert.equal(stub.calls.length, 2);
+  assert.ok(elapsed < 200, `generation exceeded shared deadline: ${elapsed}ms`);
+});
