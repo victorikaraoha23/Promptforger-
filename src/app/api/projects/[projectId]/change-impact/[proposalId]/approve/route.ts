@@ -117,6 +117,8 @@ export async function POST(_request: Request, { params }: RouteContext) {
     const parsedRoadmap = roadmapSchema.safeParse(currentRoadmap.content);
     if (!parsedRoadmap.success) return NextResponse.json({ error: "The current roadmap is invalid. Repair the roadmap before approving a change." }, { status: 409 });
     const nextRoadmap = applyTaskChangesToRoadmap({ roadmap: parsedRoadmap.data, changes: payload.taskChanges });
+    const validatedNextRoadmap = roadmapSchema.safeParse(nextRoadmap);
+    if (!validatedNextRoadmap.success) return NextResponse.json({ error: "This change would exceed the supported roadmap limits (40 tasks or 8 phases). Reduce the scope of this change and reassess." }, { status: 422 });
     if (nextRoadmap.tasks.length < 4) return NextResponse.json({ error: "This change would leave fewer than four active implementation tasks. Keep the essential work in the roadmap and assess again." }, { status: 422 });
     const qualityReport = evaluateRoadmapQuality({
       ...nextRoadmap,
