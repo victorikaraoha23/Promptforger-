@@ -93,9 +93,11 @@ test("preserves image and file parts unchanged during the recovery attempt", asy
 test("uses one shared deadline instead of resetting the full timeout for a retry", async () => {
   const stub = generationStub(async (_options, call) => {
     if (call === 1) {
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await new Promise((resolve) => setTimeout(resolve, 140));
       throw invalidStructuredOutputError();
     }
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    assert.equal(_options.abortSignal.aborted, true, "retry must inherit the remaining shared budget");
     return validResult;
   });
   const startedAt = Date.now();
@@ -104,5 +106,5 @@ test("uses one shared deadline instead of resetting the full timeout for a retry
 
   const elapsed = Date.now() - startedAt;
   assert.equal(stub.calls.length, 2);
-  assert.ok(elapsed < 200, `generation exceeded shared deadline: ${elapsed}ms`);
+  assert.ok(elapsed < 250, `generation exceeded shared deadline: ${elapsed}ms`);
 });
