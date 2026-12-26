@@ -1072,3 +1072,23 @@ body {
 .consultation-change-approval button { display:inline-flex; width:max-content; align-items:center; gap:7px; padding:8px 11px; border:1px solid var(--line); border-radius:5px; color:var(--text); background:var(--surface); font-size:10px; font-weight:700; cursor:pointer; }
 .consultation-change-approval button:disabled { opacity:.55; cursor:not-allowed; }
 @media(max-width:560px) { .consultation-change-impact { margin:0 14px 14px; padding:13px; } }
+
+
+/* Consultation report hierarchy: distinguish product scope, engineering design and unresolved decisions. */
+.proposal-report-group { margin:0 0 19px; padding:0 0 3px; }
+.proposal-report-label { display:flex; align-items:center; gap:8px; margin:0 0 12px; color:var(--subtle); font-size:9px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
+.proposal-report-group > section { padding:0 0 14px; margin:0 0 13px; border-bottom:1px solid var(--line); }
+.proposal-report-group > section:last-child { margin-bottom:0; }
+.consultation-decisions { margin:3px 0 5px; padding:15px; border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line)); border-left:3px solid var(--accent); border-radius:9px; background:var(--surface); }
+.consultation-decisions-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.consultation-decisions-heading > div > span { color:var(--accent); font-size:8px; font-weight:800; letter-spacing:.11em; }
+.consultation-decisions-heading h4 { margin:4px 0 0; color:var(--text); font-size:12px; letter-spacing:0; text-transform:none; }
+.consultation-decisions-heading > small { flex:0 0 auto; color:var(--subtle); font-size:9px; }
+.consultation-decisions-description { margin:9px 0 12px !important; color:var(--muted) !important; font-size:10px !important; line-height:1.55 !important; }
+.consultation-decision-item { padding:10px 0; border-top:1px solid var(--line); }
+.consultation-decision-item > div { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.consultation-decision-item strong { color:var(--text); font-size:10px; line-height:1.5; }
+.consultation-decision-item > div > span { flex:0 0 auto; padding:3px 6px; border-radius:20px; font-size:8px; font-weight:700; }
+.consultation-decision-item .decision-blocking { color:#a04b3e; background:rgba(160,75,62,.1); }
+.consultation-decision-item .decision-later { color:var(--muted); background:var(--paper); }
+.consultation-decision-item > p { margin:5px 0 0 !important; color:var(--muted) !important; font-size:10px !important; line-height:1.5 !important; }
