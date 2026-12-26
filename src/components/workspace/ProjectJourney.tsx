@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Circle, GitBranch, Layers3, ListChecks, MessageSquareText, PencilLine, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Circle, GitBranch, ListChecks, MessageSquareText, PencilLine, Sparkles } from "lucide-react";
 
 type Stage = {
   key: string;
@@ -16,7 +16,6 @@ export function ProjectJourney({
   activeSection,
   hasConsultation,
   hasApprovedDirection,
-  hasTechnicalDesign,
   hasImplementationPlan,
   taskCount,
   progress,
@@ -26,7 +25,6 @@ export function ProjectJourney({
   activeSection: string;
   hasConsultation: boolean;
   hasApprovedDirection: boolean;
-  hasTechnicalDesign: boolean;
   hasImplementationPlan: boolean;
   taskCount: number;
   progress: number;
@@ -34,9 +32,8 @@ export function ProjectJourney({
 }) {
   const stages: Stage[] = [
     { key: "consultation", label: "Consultation", detail: "Shape the idea", section: "Consultation", complete: hasConsultation, icon: MessageSquareText },
-    { key: "direction", label: "Product direction", detail: "Review the report", section: "Consultation", complete: hasApprovedDirection, icon: Sparkles },
-    { key: "technical", label: "Technical design", detail: "Architecture & stack", section: "Architecture", complete: hasTechnicalDesign, icon: Layers3 },
-    { key: "plan", label: "Implementation plan", detail: "Phases & tasks", section: "Planning", complete: hasImplementationPlan, icon: GitBranch },
+    { key: "direction", label: "Product & technical report", detail: "Scope, architecture & stack", section: "Consultation", complete: hasApprovedDirection, icon: Sparkles },
+    { key: "plan", label: "Implementation plan", detail: "Phases, tasks & dependencies", section: hasImplementationPlan ? "Planning" : "Consultation", complete: hasImplementationPlan, icon: GitBranch },
     { key: "build", label: "Build & verify", detail: "Track delivery", section: "Tasks & Progress", complete: progress >= 100 && taskCount > 0, icon: ListChecks },
   ];
   const firstIncomplete = stages.findIndex((stage) => !stage.complete);
