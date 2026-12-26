@@ -1,0 +1,16 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { getAIErrorMessage } from "./errors.ts";
+
+test("AI errors are mapped to actionable and non-sensitive user messages", () => {
+  const original = console.error;
+  console.error = () => {};
+  try {
+    assert.match(getAIErrorMessage(Object.assign(new Error("unauthorized"), { name: "GatewayAuthenticationError", statusCode: 401 }), "consultation"), /could not authenticate/i);
+    assert.match(getAIErrorMessage(Object.assign(new Error("credit balance exhausted"), { statusCode: 402 }), "planning"), /credit or spending limit/i);
+    assert.match(getAIErrorMessage(Object.assign(new Error("schema pattern mismatch"), { name: "TypeValidationError" }), "planning"), /did not meet the required project structure/i);
+    assert.match(getAIErrorMessage(new Error("internal secret-bearing error"), "consultation"), /project was not changed/i);
+  } finally {
+    console.error = original;
+  }
+});

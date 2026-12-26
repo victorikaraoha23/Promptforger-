@@ -1,3 +1,4 @@
+import { getAIErrorMessage } from "@/lib/ai/errors";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -132,11 +133,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
     return NextResponse.json({ analysis: committed.analysis, sourceWarnings: sources.failures, qualityReport, publicRepositoryReadmeLoaded: Boolean(githubContext) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    const safeMessage = message.includes("AI planning is not configured")
-      ? message
-      : "Planning could not be generated. Check your source files and AI Gateway configuration, then retry.";
-    return NextResponse.json({ error: safeMessage }, { status: 502 });
+    return NextResponse.json({ error: getAIErrorMessage(error, "planning") }, { status: 502 });
   }
   } finally {
     await supabase.rpc("release_project_generation_lock", { p_project_id: projectId });

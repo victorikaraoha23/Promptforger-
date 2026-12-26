@@ -1,5 +1,3 @@
-import mammoth from "mammoth";
-import { PDFParse } from "pdf-parse";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { redactSensitiveText } from "./security/redact";
 
@@ -66,9 +64,19 @@ export async function extractProjectSources(supabase: SupabaseClient, userId: st
       }
       let extracted = "";
       if (mimeType === "application/pdf") {
+        // pdf-parse bundles PDF.js, which reads browser globals (including DOMMatrix)
+        // during module evaluation. Load it only inside this guarded extraction path so
+        // importing an AI API route never crashes the entire route in the Node runtime.
+        const canvas = await import("@napi-rs/canvas");
+        const runtime = globalThis as unknown as Record<string, unknown>;
+        runtime.DOMMatrix ??= canvas.DOMMatrix;
+        runtime.ImageData ??= canvas.ImageData;
+        runtime.Path2D ??= canvas.Path2D;
+        const { PDFParse } = await import("pdf-parse");
         const parser = new PDFParse({ data: bytes });
         try { extracted = (await parser.getText()).text; } finally { await parser.destroy(); }
       } else if (mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
+        const mammoth = await import("mammoth");
         extracted = (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value;
       } else {
         extracted = new TextDecoder("utf-8", { fatal: true }).decode(bytes);

@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { WorkflowPanel } from "@/components/workspace/WorkflowPanel";
 import { ConsultationPanel } from "@/components/workspace/ConsultationPanel";
+import { AccountPanel } from "@/components/workspace/AccountPanel";
+import { BillingPanel } from "@/components/workspace/BillingPanel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Activity, ArrowRight, MessageSquareText,
   Check, ChevronDown, ChevronRight, CircleHelp,
   Command, Compass, FileCode2, FileText, FolderKanban, GitBranch,
-  Layers3, LayoutDashboard, LifeBuoy, ListChecks, LogOut, Menu, MoreHorizontal,
+  Layers3, LayoutDashboard, LifeBuoy, ListChecks, LogOut, Menu, MoreHorizontal, CreditCard,
   Plus, Search, Settings2, ShieldCheck, Sparkles, Trash2, WandSparkles
 } from "lucide-react";
 
@@ -51,10 +53,7 @@ const navItems = [
   { label: "Overview", icon: LayoutDashboard },
   { label: "Projects", icon: FolderKanban, count: true },
   { label: "Consultation", icon: MessageSquareText },
-  { label: "Requirements", icon: FileText },
-  { label: "Architecture", icon: Layers3 },
   { label: "Planning", icon: Compass },
-  { label: "Prompt Studio", icon: FileCode2 },
   { label: "Tasks & Progress", icon: ListChecks },
   { label: "Activity", icon: Activity }
 ];
@@ -556,13 +555,23 @@ export default function WorkspacePage() {
       ]
     },
     Settings: {
-      eyebrow: "WORKSPACE PREFERENCES",
-      title: "Keep your workspace in order.",
-      description: "Workspace preferences and account controls will live here as the product moves beyond its frontend preview.",
+      eyebrow: "ACCOUNT / PROFILE",
+      title: "Manage your account.",
+      description: "Update your profile, change your password or safely end your session.",
       items: [
-        { title: "Workspace profile", detail: "Name, ownership and workspace details.", marker: "01" },
-        { title: "Planning preferences", detail: "Default output style and project conventions.", marker: "02" },
-        { title: "Usage & access", detail: "Plan limits, account access and connected services.", marker: "03" }
+        { title: "Profile", detail: "Your account email and display name.", marker: "01" },
+        { title: "Security", detail: "Password changes and sign-in controls.", marker: "02" },
+        { title: "Session", detail: "Sign out when you finish working.", marker: "03" }
+      ]
+    },
+    Billing: {
+      eyebrow: "PLAN / USAGE",
+      title: "Know where your workspace stands.",
+      description: "See your current plan and how much AI usage is available.",
+      items: [
+        { title: "Current plan", detail: "Your active subscription and access level.", marker: "01" },
+        { title: "AI usage", detail: "Requests counted against your rolling allowance.", marker: "02" },
+        { title: "Billing", detail: "Subscription management will be enabled with checkout.", marker: "03" }
       ]
     },
     Activity: {
@@ -610,7 +619,8 @@ export default function WorkspacePage() {
         <div style={{ height: 22 }} />
         <div className="nav-label">Workspace tools</div>
         <nav className="nav-list" aria-label="Workspace tools">
-          <button className={`nav-item ${activeNav === "Settings" ? "active" : ""}`} onClick={() => { setActiveNav("Settings"); setMobileNavOpen(false); }}><Settings2 size={16} /><span>Settings</span></button>
+          <button className={`nav-item ${activeNav === "Settings" ? "active" : ""}`} onClick={() => { setActiveNav("Settings"); setMobileNavOpen(false); }}><Settings2 size={16} /><span>Account</span></button>
+          <button className={`nav-item ${activeNav === "Billing" ? "active" : ""}`} onClick={() => { setActiveNav("Billing"); setMobileNavOpen(false); }}><CreditCard size={16} /><span>Plan & usage</span></button>
           <button className="nav-item" onClick={() => setHelpOpen(true)}><LifeBuoy size={16} /><span>Help & documentation</span></button>
         </nav>
 
@@ -622,7 +632,7 @@ export default function WorkspacePage() {
         <div className="profile-row">
           <div className="profile-avatar">VI</div>
           <div className="profile-copy"><strong>{userEmail || "Workspace owner"}</strong><small>Personal workspace</small></div>
-          <button type="button" aria-label="Sign out" onClick={async () => { await supabase.auth.signOut(); router.replace("/login"); }}><LogOut size={16} color="var(--subtle)" /></button>
+          <button type="button" aria-label="Sign out" title="Sign out" onClick={() => router.push("/sign-out")}><LogOut size={16} color="var(--subtle)" /></button>
         </div>
       </aside>
 
@@ -850,7 +860,11 @@ export default function WorkspacePage() {
                 </aside>
               </div>
             </section>
-          ) : ["Architecture", "Planning", "Prompt Studio", "Tasks & Progress", "Activity", "Settings"].includes(activeNav) ? (
+          ) : activeNav === "Settings" ? (
+            <AccountPanel email={userEmail} />
+          ) : activeNav === "Billing" ? (
+            <BillingPanel />
+          ) : ["Architecture", "Planning", "Prompt Studio", "Tasks & Progress", "Activity"].includes(activeNav) ? (
             <WorkflowPanel project={currentProject ?? null} section={activeNav} onNotify={notify} onNavigate={setActiveNav} onWorkspaceChanged={refreshOverview} />
           ) : (
             <section className="section-workbench">

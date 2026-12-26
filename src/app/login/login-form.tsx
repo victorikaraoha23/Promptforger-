@@ -8,7 +8,7 @@ import { getAuthErrorMessage } from "@/lib/auth/errors";
 import { getAuthRedirectUrl } from "@/lib/auth/redirect-url";
 import { createClient } from "@/lib/supabase/client";
 
-type AuthMode = "signin" | "signup";
+type AuthMode = "signin" | "signup" | "forgot";
 
 const CALLBACK_ERRORS: Record<string, string> = {
   confirmation_expired: "That confirmation link has expired or was already used. Request a new one below.",
@@ -45,6 +45,15 @@ export default function LoginForm({ initialError }: { initialError: string | nul
     try {
       const supabase = createClient();
       const normalizedEmail = email.trim().toLowerCase();
+      if (mode === "forgot") {
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+          redirectTo: getAuthRedirectUrl("/auth/callback?next=/reset-password", window.location.origin),
+        });
+        if (resetError) { setError(getAuthErrorMessage(resetError.code, resetError.message)); return; }
+        setMessage("If an account exists for this address, a password reset link is on its way.");
+        return;
+      }
+
       const result = mode === "signin"
         ? await supabase.auth.signInWithPassword({ email: normalizedEmail, password })
         : await supabase.auth.signUp({
@@ -126,19 +135,19 @@ export default function LoginForm({ initialError }: { initialError: string | nul
       <Link href="/" className="auth-brand"><span className="pf-mark"><span /><span /><span /><span /></span> promptforge</Link>
       <section className="auth-panel">
         <div className="auth-kicker">YOUR WORKSPACE / ACCESS</div>
-        <h1>{mode === "signin" ? "Pick up where you left off." : "Start with a clear plan."}</h1>
-        <p>{mode === "signin" ? "Sign in to your PromptForge workspace." : "Create your account and give your next build a proper starting point."}</p>
+        <h1>{mode === "signin" ? "Pick up where you left off." : mode === "signup" ? "Start with a clear plan." : "Reset your password."}</h1>
+        <p>{mode === "signin" ? "Sign in to your PromptForge workspace." : mode === "signup" ? "Create your account and give your next build a proper starting point." : "We’ll send a secure password reset link if the account exists."}</p>
         <form onSubmit={submit}>
           <label htmlFor="email">Email address</label>
           <input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-          <label htmlFor="password">Password</label>
+          {mode !== "forgot" ? <><label htmlFor="password">Password</label>
           <div className="auth-password">
             <input id="password" type={showPassword ? "text" : "password"} autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
             <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
-          </div>
+          </div></> : null}
           {error ? <p className="auth-error" role="alert">{error}</p> : null}
           {message ? <p className="auth-message" role="status">{message}</p> : null}
-          <button className="auth-submit" disabled={busy || resending} type="submit">{busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"} <ArrowUpRight size={16} /></button>
+          <button className="auth-submit" disabled={busy || resending} type="submit">{busy ? "Please wait…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"} <ArrowUpRight size={16} /></button>
         </form>
         {needsConfirmation ? (
           <button
@@ -151,7 +160,9 @@ export default function LoginForm({ initialError }: { initialError: string | nul
             <MailCheck size={15} /> {resending ? "Sending confirmation…" : "Resend confirmation email"}
           </button>
         ) : null}
-        <div className="auth-switch">{mode === "signin" ? "New to PromptForge?" : "Already have an account?"} <button type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setNeedsConfirmation(false); clearFeedback(); }}>{mode === "signin" ? "Create an account" : "Sign in"}</button></div>
+        {mode === "signin" ? <button type="button" className="auth-forgot" onClick={() => { setMode("forgot"); clearFeedback(); }}>Forgot password?</button> : null}
+        <div className="auth-switch">{mode === "signin" ? "New to PromptForge?" : mode === "signup" ? "Already have an account?" : "Remembered your password?"} <button type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setNeedsConfirmation(false); clearFeedback(); }}>{mode === "signin" ? "Create an account" : "Sign in"}</button></div>
+        <div className="auth-legal"><Link href="/terms">Terms</Link><Link href="/privacy">Privacy</Link><Link href="/pricing">Plans</Link></div>
       </section>
       <div className="auth-foot">PLAN WITH INTENT. BUILD WITH CLARITY.</div>
     </main>
