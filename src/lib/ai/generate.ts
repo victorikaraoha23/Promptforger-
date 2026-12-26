@@ -1,5 +1,5 @@
 import { generateText, Output } from "ai";
-import { redactSensitiveText } from "@/lib/project-sources";
+import { redactSensitiveText } from "@/lib/security/redact";
 import { createTestGeneration } from "./test-fixtures";
 import {
   architectureSchema, discoverySchema, roadmapModelSchema, normalizeRoadmapIdentifiers,
@@ -49,7 +49,7 @@ export async function generateProjectStage(input: {
   const schema = input.stage === "discovery" ? discoverySchema : input.stage === "architecture" ? architectureSchema : roadmapModelSchema;
   const result = await generateText({
     model: MODEL,
-    system: baseRules,
+    instructions: baseRules,
     messages: [{ role: "user", content: messageContent }],
     output: Output.object({ schema }),
     maxOutputTokens: input.stage === "roadmap" ? 9000 : 6500,
