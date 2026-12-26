@@ -1,0 +1,11 @@
+-- Cover the foreign-key access paths used by owner-scoped change history.
+create index project_blueprint_change_commits_project_fk_idx on public.project_blueprint_change_commits(project_id);
+create index project_blueprint_change_commits_source_blueprint_fk_idx on public.project_blueprint_change_commits(source_blueprint_id);
+create index project_blueprint_change_proposals_project_fk_idx on public.project_blueprint_change_proposals(project_id);
+create index project_blueprint_change_proposals_source_blueprint_fk_idx on public.project_blueprint_change_proposals(source_blueprint_id);
+create index project_task_revisions_project_fk_idx on public.project_task_revisions(project_id);
+create index project_task_revisions_owner_fk_idx on public.project_task_revisions(owner_id);
+create index project_task_revisions_commit_fk_idx on public.project_task_revisions(change_commit_id);
+create index project_requirement_revisions_project_fk_idx on public.project_requirement_revisions(project_id);
+create index project_requirement_revisions_owner_fk_idx on public.project_requirement_revisions(owner_id);
+create index project_requirement_revisions_commit_fk_idx on public.project_requirement_revisions(change_commit_id);
