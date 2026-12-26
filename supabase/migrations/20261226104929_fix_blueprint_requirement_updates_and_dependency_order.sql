@@ -125,11 +125,14 @@ begin
   else
     v_project_id := case when tg_op = 'DELETE' then old.project_id else new.project_id end;
     v_owner_id := case when tg_op = 'DELETE' then old.owner_id else new.owner_id end;
-    v_event := case when tg_op = 'INSERT' then 'source_file_added' else 'source_file_removed' end;
-    v_summary := case when tg_op = 'INSERT' then 'Source file added' else 'Source file removed' end;
+    v_event := case when tg_op = 'INSERT' then 'source_file_added'
+      when tg_op = 'UPDATE' then 'source_content_refreshed' else 'source_file_removed' end;
+    v_summary := case when tg_op = 'INSERT' then 'Source file added'
+      when tg_op = 'UPDATE' then 'Source content refreshed' else 'Source file removed' end;
     v_details := jsonb_build_object('file_id', case when tg_op = 'DELETE' then old.id else new.id end,
       'file_name', case when tg_op = 'DELETE' then old.file_name else new.file_name end);
   end if;
+  perform set_config('promptforger.context_mutation', 'on', true);
   update public.projects set context_version = context_version + 1
   where id = v_project_id and owner_id = v_owner_id returning context_version into v_version;
   insert into public.project_activity(project_id, owner_id, event_type, summary, details)
