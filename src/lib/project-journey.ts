@@ -15,14 +15,13 @@ export function deriveProjectJourneyState({
   tasks: ProjectJourneyTask[];
 }): ProjectJourneyState {
   const currentTurns = turns.filter((turn) => turn.project_id === projectId && turn.context_version === contextVersion);
-  const latestTurn = [...currentTurns].sort((a, b) => b.turn_number - a.turn_number)[0];
   const hasApprovedBlueprint = blueprints.some((blueprint) => blueprint.project_id === projectId && blueprint.context_version === contextVersion && Boolean(blueprint.approved_at));
   const currentAnalyses = analyses.filter((analysis) => analysis.project_id === projectId && analysis.context_version === contextVersion);
   const hasApprovedDiscovery = currentAnalyses.some((analysis) => analysis.kind === "discovery" && Boolean(analysis.approved_at));
   const hasApprovedArchitecture = currentAnalyses.some((analysis) => analysis.kind === "architecture" && Boolean(analysis.approved_at));
   const taskCount = tasks.filter((task) => task.project_id === projectId && task.status !== "superseded").length;
   return {
-    consultationStarted: Boolean(latestTurn) || hasApprovedDiscovery || hasApprovedArchitecture || taskCount > 0,
+    consultationStarted: currentTurns.length > 0 || hasApprovedDiscovery || hasApprovedArchitecture || taskCount > 0,
     hasConsultation: currentTurns.some((turn) => turn.status === "ready_for_review") || hasApprovedBlueprint || hasApprovedDiscovery || hasApprovedArchitecture,
     hasApprovedDirection: hasApprovedBlueprint || hasApprovedArchitecture,
     taskCount,
