@@ -689,7 +689,6 @@ export default function WorkspacePage() {
               activeSection={activeNav}
               hasConsultation={Boolean(currentJourney?.hasConsultation)}
               hasApprovedDirection={Boolean(currentJourney?.hasApprovedDirection)}
-              hasTechnicalDesign={Boolean(stageStatus[`${currentProject.id}:architecture`])}
               hasImplementationPlan={Boolean(stageStatus[`${currentProject.id}:roadmap`])}
               taskCount={currentJourney?.taskCount ?? 0}
               progress={currentProject.progress}
