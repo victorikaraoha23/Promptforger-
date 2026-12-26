@@ -14,6 +14,7 @@ type Stage = {
 export function ProjectJourney({
   projectName,
   activeSection,
+  consultationStarted,
   hasConsultation,
   hasApprovedDirection,
   hasImplementationPlan,
@@ -23,6 +24,7 @@ export function ProjectJourney({
 }: {
   projectName: string;
   activeSection: string;
+  consultationStarted: boolean;
   hasConsultation: boolean;
   hasApprovedDirection: boolean;
   hasImplementationPlan: boolean;
@@ -62,7 +64,7 @@ export function ProjectJourney({
           const Icon = stage.icon;
           const isCurrent = index === currentIndex;
           const isViewing = activeSection === stage.section && (activeSection !== "Consultation" || (hasApprovedDirection ? stage.key === "direction" : stage.key === "consultation"));
-          const inProgress = (stage.key === "consultation" && hasConsultation && !hasApprovedDirection)
+          const inProgress = (stage.key === "consultation" && consultationStarted && !hasConsultation)
             || (stage.key === "build" && taskCount > 0 && progress < 100);
           const state = stage.complete ? "complete" : isCurrent ? "current" : "upcoming";
           return (
