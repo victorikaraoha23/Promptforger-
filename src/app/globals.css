@@ -1054,3 +1054,9 @@ body {
 @media(max-width:900px) { .consultation-layout { grid-template-columns:1fr; } .consultation-proposal { position:static; max-height:none; } .consultation-proposal-content { max-height:520px; } }
 @media(max-width:560px) { .consultation-intro { padding:20px 17px 17px; } .consultation-thread { padding:18px 15px; } .consultation-composer { padding:13px 14px 15px; } .consultation-proposal-head { padding:16px; } .consultation-proposal-content { padding:16px; } .consultation-user-message { width:94%; } }
 .consultation-warning button { justify-self:start; margin-top:5px; padding:6px 10px; border:1px solid rgba(166,106,33,.35); border-radius:6px; background:transparent; color:var(--text); font-size:10px; font-weight:700; cursor:pointer; }
+
+.consultation-blueprint-entry { display:grid; grid-template-columns:1fr auto; align-items:center; gap:5px 10px; padding:10px 0; border-top:1px solid var(--line); }
+.consultation-blueprint-entry > small { grid-column:1; }
+.consultation-blueprint-entry > button,.consultation-package-status { grid-column:2; grid-row:1 / span 2; display:inline-flex; align-items:center; gap:6px; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--text); font-size:10px; font-weight:700; cursor:pointer; }
+.consultation-blueprint-entry > button:disabled { opacity:.55; cursor:not-allowed; }
+.consultation-package-status { border:0; background:transparent; color:var(--muted); cursor:default; }

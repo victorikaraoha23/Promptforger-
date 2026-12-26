@@ -19,21 +19,26 @@ export async function GET(_request: Request, { params }: RouteContext) {
   const { data: project, error: projectError } = await supabase.from("projects")
     .select("id, context_version, archived_at").eq("id", projectId).eq("owner_id", user.id).single();
   if (projectError || !project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
-  const [{ data: turns, error: turnsError }, { data: blueprints, error: blueprintsError }] = await Promise.all([
+  const [{ data: turns, error: turnsError }, { data: blueprints, error: blueprintsError }, { data: packageAnalyses, error: packageError }, { data: existingTasks, error: tasksError }] = await Promise.all([
     supabase.from("project_consultation_turns")
       .select("id, turn_number, context_version, user_message, assistant_message, proposal, status, created_at")
       .eq("project_id", projectId).eq("owner_id", user.id).order("turn_number", { ascending: true }).limit(40),
     supabase.from("project_blueprints")
       .select("id, version, context_version, consultation_turn_id, approved_at, created_at")
       .eq("project_id", projectId).eq("owner_id", user.id).order("version", { ascending: false }).limit(20),
+    supabase.from("project_analyses").select("source_blueprint_id,kind")
+      .eq("project_id", projectId).eq("owner_id", user.id).not("source_blueprint_id", "is", null),
+    supabase.from("project_tasks").select("id").eq("project_id", projectId).eq("owner_id", user.id).limit(1),
   ]);
-  if (turnsError || blueprintsError) return NextResponse.json({ error: "Consultation history could not be loaded. Apply the latest database migration." }, { status: 503 });
+  if (turnsError || blueprintsError || packageError || tasksError) return NextResponse.json({ error: "Consultation history could not be loaded. Apply the latest database migration." }, { status: 503 });
+  const generatedPackageIds = new Set((packageAnalyses ?? []).filter((item) => item.kind === "roadmap").map((item) => item.source_blueprint_id));
   return NextResponse.json({
     turns: turns ?? [],
-    blueprints: blueprints ?? [],
+    blueprints: (blueprints ?? []).map((blueprint) => ({ ...blueprint, package_generated: generatedPackageIds.has(blueprint.id) })),
     contextVersion: project.context_version,
     stale: Boolean(turns?.length && turns[turns.length - 1].context_version !== project.context_version),
     archived: Boolean(project.archived_at),
+    hasImplementation: Boolean(existingTasks?.length),
   });
 }
 

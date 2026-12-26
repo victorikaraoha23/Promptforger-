@@ -125,3 +125,9 @@ test("consultation and blueprint endpoints reject unauthenticated requests", asy
   expect(turn.status()).toBe(401);
   expect(approval.status()).toBe(401);
 });
+
+
+test("blueprint build-package endpoint rejects unauthenticated requests", async ({ request }) => {
+  const response = await request.post("/api/projects/not-a-project/blueprints/not-a-blueprint/build-package");
+  expect(response.status()).toBe(401);
+});
