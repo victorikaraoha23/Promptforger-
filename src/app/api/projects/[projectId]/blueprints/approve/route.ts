@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { consultationProposalSchema } from "@/lib/ai/consultation";
+import { z } from "zod";
 
 type RouteContext = { params: Promise<{ projectId: string }> };
 
-export async function POST(_request: Request, { params }: RouteContext) {
+export async function POST(request: Request, { params }: RouteContext) {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
+  const body = z.object({ turnId: z.string().uuid() }).safeParse(await request.json().catch(() => null));
+  if (!body.success) return NextResponse.json({ error: "Refresh the consultation and approve the proposal currently displayed." }, { status: 400 });
   const { projectId } = await params;
   const { data: lockAcquired, error: lockError } = await supabase.rpc("acquire_project_generation_lock", { p_project_id: projectId });
   if (lockError) return NextResponse.json({ error: "Blueprint approval is temporarily unavailable. Apply the latest database migration and retry." }, { status: 503 });
@@ -21,8 +24,10 @@ export async function POST(_request: Request, { params }: RouteContext) {
 
     const { data: latestTurn, error: turnError } = await supabase.from("project_consultation_turns")
       .select("id, context_version, proposal, status").eq("project_id", projectId).eq("owner_id", user.id)
-      .order("turn_number", { ascending: false }).limit(1).maybeSingle();
-    if (turnError || !latestTurn) return NextResponse.json({ error: "Complete a consultation before approving a blueprint." }, { status: 409 });
+      .eq("id", body.data.turnId).maybeSingle();
+    if (turnError || !latestTurn) return NextResponse.json({ error: "The proposal you reviewed is no longer available. Refresh the consultation before approving." }, { status: 409 });
+    const { data: currentTurn, error: currentTurnError } = await supabase.from("project_consultation_turns").select("id").eq("project_id", projectId).eq("owner_id", user.id).order("turn_number", { ascending: false }).limit(1).maybeSingle();
+    if (currentTurnError || currentTurn?.id !== latestTurn.id) return NextResponse.json({ error: "A newer proposal exists. Review the latest proposal before approving." }, { status: 409 });
     if (latestTurn.context_version !== project.context_version) return NextResponse.json({ error: "The project brief changed after this proposal. Refresh the consultation before approving it." }, { status: 409 });
     if (latestTurn.status !== "ready_for_review") return NextResponse.json({ error: "The proposal still has important unanswered questions. Resolve them before approval." }, { status: 409 });
     const proposal = consultationProposalSchema.safeParse(latestTurn.proposal);
