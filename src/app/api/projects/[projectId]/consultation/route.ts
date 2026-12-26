@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { extractProjectSources, redactSensitiveText } from "@/lib/project-sources";
-import { buildConsultationPrompt, consultationOutputSchema, type ConsultationProposal } from "@/lib/ai/consultation";
+import { buildConsultationPrompt, consultationModelOutputSchema, consultationOutputSchema, type ConsultationProposal } from "@/lib/ai/consultation";
 import { generateStructuredObject } from "@/lib/ai/structured-output";
 
 export const runtime = "nodejs";
@@ -135,10 +135,10 @@ export async function POST(request: Request, { params }: RouteContext) {
           { type: "text", text: prompt },
           ...sources.images.map((image) => ({ type: "file" as const, data: image.data, mediaType: image.mediaType })),
         ],
-        schema: consultationOutputSchema,
+        schema: consultationModelOutputSchema,
         maxOutputTokens: 8_000,
       });
-      output = generated.output;
+      output = consultationOutputSchema.parse(generated.output);
       model = process.env.AI_GATEWAY_MODEL || "google/gemini-2.5-flash-lite";
     }
 
