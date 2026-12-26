@@ -27,7 +27,7 @@ type Turn = {
   assistant_message: string; proposal: Proposal; status: "needs_input" | "ready_for_review"; created_at: string;
 };
 type Blueprint = { id: string; version: number; context_version: number; consultation_turn_id: string; approved_at: string; created_at: string; package_generated?: boolean };
-type ChangeProposal = { id: string; source_blueprint_version: number; request: string; status: string; created_at: string; impact_plan: { summary: string; recommendation: string; items: Array<{ area: string; change: string; impact: string; action: string; affectedTaskKeys: string[] }>; preservedTaskKeys: string[]; risks: string[]; assumptions: string[]; approvalNotes: string[] } };
+type ChangeProposal = { id: string; source_blueprint_version: number; request: string; status: string; created_at: string; commit?: { approved_blueprint_id: string; created_at: string } | null; impact_plan: { summary: string; recommendation: string; items: Array<{ area: string; change: string; impact: string; action: string; affectedTaskKeys: string[] }>; preservedTaskKeys: string[]; risks: string[]; assumptions: string[]; approvalNotes: string[] } };
 
 export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
   project: Project | null; onNotify: (message: string) => void; onWorkspaceChanged?: () => void;
@@ -47,6 +47,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
   const [changeRequest, setChangeRequest] = useState("");
   const [changeProposal, setChangeProposal] = useState<ChangeProposal | null>(null);
   const [assessingChange, setAssessingChange] = useState(false);
+  const [approvingChange, setApprovingChange] = useState(false);
   const latestTurn = turns[turns.length - 1];
   const proposal = latestTurn?.proposal;
   const latestTurnApproved = Boolean(latestTurn && blueprints.some((blueprint) => blueprint.consultation_turn_id === latestTurn.id));
@@ -149,6 +150,21 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
     } finally { setAssessingChange(false); }
   }
 
+  async function approveChangeProposal() {
+    if (!project || !changeProposal || changeProposal.status !== "proposed" || approvingChange || archived) return;
+    setApprovingChange(true);
+    try {
+      const response = await fetch(`/api/projects/${project.id}/change-impact/${changeProposal.id}/approve`, { method: "POST" });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Change approval failed.");
+      onNotify(`Blueprint v${payload.commit.blueprint_version} approved. ${payload.commit.task_changes} task change(s) and ${payload.commit.requirement_changes} requirement change(s) committed.${payload.qualityReport?.issueCount ? ` Review ${payload.qualityReport.issueCount} roadmap quality warning(s).` : ""}`);
+      await refresh();
+      onWorkspaceChanged?.();
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : "Change approval failed.");
+    } finally { setApprovingChange(false); }
+  }
+
   async function generateBuildPackage(blueprint: Blueprint) {
     if (!project || buildingPackage || blueprint.package_generated) return;
     setBuildingPackage(blueprint.id);
@@ -209,7 +225,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
             {changeProposal.impact_plan.items.map((item, index) => <div className="proposal-list-item" key={`${item.area}-${index}`}><div className="proposal-item-title"><strong>{item.area}: {item.change}</strong><small>{item.action}</small></div><p>{item.impact}</p>{item.affectedTaskKeys.length ? <small>Related tasks: {item.affectedTaskKeys.join(", ")}</small> : null}</div>)}
             {changeProposal.impact_plan.preservedTaskKeys.length ? <p><strong>Preserved work:</strong> {changeProposal.impact_plan.preservedTaskKeys.join(", ")}</p> : null}
             {changeProposal.impact_plan.risks.length ? <><strong>Risks to review</strong><ul>{changeProposal.impact_plan.risks.map((risk) => <li key={risk}>{risk}</li>)}</ul></> : null}
-            <p className="consultation-approve-note">Assessment only. Approval and controlled blueprint/task updates are the next step; this plan has not changed your project.</p>
+            {changeProposal.status === "approved" ? <p className="consultation-approve-note">Approved as a new blueprint version. Previous task and requirement values are retained in revision history; completed and in-progress tasks were protected.</p> : <div className="consultation-change-approval"><p className="consultation-approve-note">Approval creates a new blueprint version, updates only assessed requirements and safe-to-change tasks, and preserves their previous values in history. Completed and in-progress work is never rewritten.</p><button type="button" onClick={approveChangeProposal} disabled={approvingChange || archived || changeProposal.source_blueprint_version !== blueprints[0]?.version}>{approvingChange ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}<span>{approvingChange ? "Applying approved change…" : "Approve & apply change"}</span></button></div>}
           </div> : null}
         </section> : null}
 
