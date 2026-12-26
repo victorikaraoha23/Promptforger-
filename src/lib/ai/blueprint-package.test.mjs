@@ -31,6 +31,18 @@ test("approved blueprint maps to existing discovery, architecture and requiremen
   assert.ok(result.architecture.security.length >= 2);
 });
 
+test("open questions remain discovery decisions and are not converted into product requirements", () => {
+  const result = buildBlueprintPlanningInputs({
+    ...proposal,
+    openQuestions: [{ question: "Which payment provider should be used?", whyItMatters: "This affects checkout integration and transaction handling.", blocking: false }],
+  });
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.discovery.clarificationQuestions.length, 1);
+  assert.equal(result.requirements.length, 3);
+  assert.equal(result.requirements.some((item) => item.title.includes("payment provider")), false);
+});
+
 test("incomplete architecture is rejected instead of inventing missing components", () => {
   const result = buildBlueprintPlanningInputs({ ...proposal, architecture: { ...proposal.architecture, components: [proposal.architecture.components[0]] } });
   assert.equal(result.ok, false);
