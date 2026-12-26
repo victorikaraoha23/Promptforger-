@@ -2,7 +2,7 @@ import { redactSensitiveText } from "@/lib/security/redact";
 import { createTestGeneration } from "./test-fixtures";
 import { generateStructuredObject } from "./structured-output";
 import {
-  architectureSchema, discoverySchema, roadmapModelSchema, normalizeRoadmapIdentifiers,
+  architectureSchema, discoverySchema, roadmapModelSchema, roadmapProviderSchema, normalizeRoadmapIdentifiers,
   type ArchitectureOutput, type DiscoveryOutput,
 } from "./schemas";
 
@@ -68,8 +68,9 @@ export async function generateProjectStage(input: {
     normalized = generated.output;
     usage = generated.usage;
   } else {
-    const generated = await generateStructuredObject({ ...generationOptions, schema: roadmapModelSchema });
-    normalized = normalizeRoadmapIdentifiers(generated.output);
+    const generated = await generateStructuredObject({ ...generationOptions, schema: roadmapProviderSchema });
+    const candidate = roadmapModelSchema.parse(generated.output);
+    normalized = normalizeRoadmapIdentifiers(candidate);
     usage = generated.usage;
   }
 
