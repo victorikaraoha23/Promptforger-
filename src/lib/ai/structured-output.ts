@@ -12,20 +12,36 @@ type StructuredGenerationInput<T> = {
   instructions: string;
   content: MessagePart[];
   maxOutputTokens: number;
+  /** Test seam; production callers use the AI SDK implementation. */
+  generate?: typeof generateText;
+  /** Overall generation budget, shared by the initial attempt and recovery. */
+  timeoutMs?: number;
 };
+
+const DEFAULT_GENERATION_BUDGET_MS = 100_000;
+const MAX_ATTEMPT_TIMEOUT_MS = 90_000;
 
 /**
  * Structured output is not reliable enough to trust a single provider response.
- * Retry only parse/schema failures once; never retry billing, auth, or rate-limit errors.
+ * Retry only provider parse failures once, within one shared request deadline.
  * Keep raw model output out of logs and user-facing errors.
  */
 export async function generateStructuredObject<T>(input: StructuredGenerationInput<T>): Promise<{
   output: T;
   usage: { inputTokens: number | null; outputTokens: number | null };
 }> {
+  const deadline = Date.now() + (input.timeoutMs ?? DEFAULT_GENERATION_BUDGET_MS);
+  const runGeneration = input.generate ?? generateText;
   let lastError: unknown;
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      throw lastError instanceof Error
+        ? lastError
+        : new Error("Structured AI generation exceeded its time budget.");
+    }
+
     try {
       const retryInstruction = attempt === 0
         ? ""
@@ -33,14 +49,14 @@ export async function generateStructuredObject<T>(input: StructuredGenerationInp
       const content = input.content.map((part) => part.type === "text"
         ? { ...part, text: part.text + retryInstruction }
         : part);
-      const result = await generateText({
+      const result = await runGeneration({
         model: input.model,
         instructions: input.instructions,
         messages: [{ role: "user", content }],
         output: Output.object({ schema: input.schema }),
         maxOutputTokens: attempt === 0 ? input.maxOutputTokens : Math.ceil(input.maxOutputTokens * 1.35),
         maxRetries: 1,
-        abortSignal: AbortSignal.timeout(90_000),
+        abortSignal: AbortSignal.timeout(Math.min(MAX_ATTEMPT_TIMEOUT_MS, remainingMs)),
       });
 
       if (!result.output) throw new Error("The model returned no structured output.");
