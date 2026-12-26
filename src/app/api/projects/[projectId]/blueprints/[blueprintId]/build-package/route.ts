@@ -27,18 +27,20 @@ export async function POST(_request: Request, { params }: RouteContext) {
   if (!acquired) return NextResponse.json({ error: "Another project operation is running. Wait for it to finish, then retry." }, { status: 409 });
 
   try {
-    const [{ data: project, error: projectError }, { data: blueprint, error: blueprintError }, { data: existingTasks, error: tasksError }] = await Promise.all([
+    const [{ data: project, error: projectError }, { data: blueprint, error: blueprintError }, { data: existingTasks, error: tasksError }, { data: latestBlueprint, error: latestBlueprintError }] = await Promise.all([
       supabase.from("projects").select("id,name,description,context_version,archived_at")
         .eq("id", projectId).eq("owner_id", user.id).single(),
       supabase.from("project_blueprints").select("id,version,context_version,content,approved_at")
         .eq("id", blueprintId).eq("project_id", projectId).eq("owner_id", user.id).single(),
       supabase.from("project_tasks").select("id").eq("project_id", projectId).eq("owner_id", user.id).limit(1),
+      supabase.from("project_blueprints").select("id").eq("project_id", projectId).eq("owner_id", user.id).order("version", { ascending: false }).limit(1).maybeSingle(),
     ]);
     if (projectError || !project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
     if (project.archived_at) return NextResponse.json({ error: "Restore this project before generating its build package." }, { status: 409 });
     if (blueprintError || !blueprint) return NextResponse.json({ error: "Approved blueprint not found." }, { status: 404 });
     if (blueprint.context_version !== project.context_version) return NextResponse.json({ error: "This blueprint is based on older project information. Reassess and approve an updated direction first." }, { status: 409 });
-    if (tasksError) return NextResponse.json({ error: "Implementation history could not be checked." }, { status: 500 });
+    if (tasksError || latestBlueprintError) return NextResponse.json({ error: "Implementation history could not be checked." }, { status: 500 });
+    if (latestBlueprint?.id !== blueprint.id) return NextResponse.json({ error: "Only the latest approved blueprint can generate a build package. No AI usage was reserved." }, { status: 409 });
     if (existingTasks?.length) return NextResponse.json({ error: "This project already has implementation tasks. Preserve that history; use change-impact planning before replacing the package." }, { status: 409 });
 
     const proposal = consultationProposalSchema.safeParse(blueprint.content);
