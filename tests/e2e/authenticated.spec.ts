@@ -58,7 +58,7 @@ test.describe("authenticated project workflow", () => {
     await page.getByLabel("Email address").fill(email!);
     await page.getByLabel("Password").fill(password!);
     await page.getByRole("button", { name: /^sign in/i }).click();
-    await expect(page).toHaveURL(/\\/app(?:\\?.*)?$/);
+    await expect(page).toHaveURL(/\/app(?:\?.*)?$/);
 
     const sidebar = page.locator(".sidebar");
     await expect(sidebar).toBeVisible();
