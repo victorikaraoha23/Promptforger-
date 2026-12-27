@@ -29,8 +29,8 @@ type Turn = {
 type Blueprint = { id: string; version: number; context_version: number; consultation_turn_id: string; approved_at: string; created_at: string; package_generated?: boolean };
 type ChangeProposal = { id: string; source_blueprint_version: number; request: string; status: string; created_at: string; commit?: { approved_blueprint_id: string; created_at: string } | null; impact_plan: { summary: string; recommendation: string; items: Array<{ area: string; change: string; impact: string; action: string; affectedTaskKeys: string[] }>; preservedTaskKeys: string[]; risks: string[]; assumptions: string[]; approvalNotes: string[] } };
 
-export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
-  project: Project | null; onNotify: (message: string) => void; onWorkspaceChanged?: () => void;
+export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNavigate }: {
+  project: Project | null; onNotify: (message: string) => void; onWorkspaceChanged?: () => void; onNavigate: (section: string) => void;
 }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
@@ -175,6 +175,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
       onNotify(`Implementation plan generated from blueprint v${blueprint.version}: ${payload.package.task_count} actionable tasks.`);
       await refresh();
       onWorkspaceChanged?.();
+      onNavigate("Planning");
     } catch (error) {
       onNotify(error instanceof Error ? error.message : "Build package generation failed.");
     } finally {
@@ -301,6 +302,15 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged }: {
               {approving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {approving ? "Approving…" : latestTurnApproved ? "Direction approved" : "Approve this direction"}
             </button>
             <p className="consultation-approve-note">{latestTurnApproved ? "This proposal is already saved in your approved blueprint history." : "Approval saves an immutable, versioned blueprint. You can continue refining the project later and approve a new version."}</p>
+            {latestTurnApproved && blueprints[0]?.consultation_turn_id === latestTurn?.id && !blueprints[0]?.package_generated ? (
+              <div className="consultation-next-step">
+                <div><strong>Your direction is approved.</strong><span>Next, turn it into an implementation plan with ordered tasks and atomic coding prompts.</span></div>
+                <button type="button" onClick={() => void generateBuildPackage(blueprints[0])} disabled={Boolean(buildingPackage) || stale || archived}>
+                  {buildingPackage === blueprints[0].id ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
+                  <span>{buildingPackage === blueprints[0].id ? "Creating implementation plan…" : "Next: Create implementation plan"}</span>
+                </button>
+              </div>
+            ) : null}
           </>
         )}
         {blueprints.length ? <div className="consultation-history"><h4><Clock3 size={13} /> Approved blueprint history</h4>{blueprints.map((item) => <div key={item.id} className="consultation-blueprint-entry"><strong>Blueprint v{item.version}</strong><small>{new Date(item.approved_at).toLocaleDateString()}</small>{item.package_generated ? <span className="consultation-package-status">Implementation plan ready</span> : hasImplementation ? <span className="consultation-package-status">Change-impact review required</span> : <button type="button" onClick={() => generateBuildPackage(item)} disabled={Boolean(buildingPackage) || stale || archived || item.id !== blueprints[0]?.id}>{buildingPackage === item.id ? <LoaderCircle size={13} className="spin" /> : <Sparkles size={13} />} Generate implementation plan</button>}</div>)}</div> : null}
