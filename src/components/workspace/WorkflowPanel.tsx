@@ -456,8 +456,8 @@ export function WorkflowPanel({
     if (!currentBlueprint && (blueprints.length > 0 || !hasLegacyPlanning)) {
       return (
         <section className="workflow-section">
-          <div className="workflow-heading"><div><span className="detail-kicker">IMPLEMENTATION PLAN / NEXT STAGE</span><h2>Approve the engineering direction first.</h2><p>The implementation plan must be generated from this project's approved consultation, so its tasks and coding prompts stay consistent with the agreed product and architecture.</p></div></div>
-          <GateNotice text={blueprints.length ? "The saved direction is out of date with the current project brief. Revisit Consultation and approve the updated direction before planning." : "Complete the engineering consultation and approve the proposal to unlock this project's implementation plan."} onClick={() => onNavigate("Consultation")} />
+          <div className="workflow-heading"><div><span className="detail-kicker">IMPLEMENTATION PLAN / NEXT STAGE</span><h2>Approve the engineering direction first.</h2><p>The implementation plan must be generated from the approved consultation for this project, so its tasks and coding prompts stay consistent with the agreed product and architecture.</p></div></div>
+          <GateNotice text={blueprints.length ? "The saved direction is out of date with the current project brief. Revisit Consultation and approve the updated direction before planning." : "Complete the engineering consultation and approve the proposal to unlock the implementation plan for this project."} onClick={() => onNavigate("Consultation")} />
         </section>
       );
     }
