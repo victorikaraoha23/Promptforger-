@@ -15,7 +15,6 @@ export function ProjectJourney({
   projectName,
   activeSection,
   consultationStarted,
-  hasConsultation,
   hasApprovedDirection,
   hasImplementationPlan,
   taskCount,
@@ -25,7 +24,6 @@ export function ProjectJourney({
   projectName: string;
   activeSection: string;
   consultationStarted: boolean;
-  hasConsultation: boolean;
   hasApprovedDirection: boolean;
   hasImplementationPlan: boolean;
   taskCount: number;
