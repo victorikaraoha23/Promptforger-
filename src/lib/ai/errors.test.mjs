@@ -11,6 +11,7 @@ test("AI errors are mapped to actionable and non-sensitive user messages", () =>
     assert.match(getAIErrorMessage(Object.assign(new Error("schema pattern mismatch"), { name: "TypeValidationError" }), "planning"), /invalid structured response/i);
     assert.match(getAIErrorMessage(Object.assign(new Error("No object generated"), { name: "NoObjectGeneratedError", finishReason: "length" }), "planning"), /too long to finish/i);
     assert.match(getAIErrorMessage(new Error("internal secret-bearing error"), "consultation"), /project was not changed/i);
+    assert.match(getAIErrorMessage(new Error("provider unavailable"), "change-impact"), /impact assessment could not be completed/i);
   } finally {
     console.error = original;
   }
