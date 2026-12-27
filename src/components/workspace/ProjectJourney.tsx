@@ -71,8 +71,9 @@ export function ProjectJourney({
             <button
               type="button"
               key={stage.key}
-              className={`project-journey-step is-${state}${isViewing ? " is-viewing" : ""}${inProgress ? " is-progress" : ""}`}
+              className={`project-journey-step is-${state}${isViewing ? " is-viewing" : ""}${inProgress ? " is-progress" : ""}${index > currentIndex ? " is-locked" : ""}`}
               onClick={() => onNavigate(stage.section)}
+              disabled={index > currentIndex}
               aria-current={isViewing ? "step" : undefined}
               aria-label={`${stage.label}: ${stage.complete ? "completed" : inProgress ? "in progress" : isCurrent ? "next step" : "upcoming"}`}
             >
