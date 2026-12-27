@@ -477,10 +477,10 @@ export function WorkflowPanel({
         {(discoveryStale || architectureStale || roadmapStale) ? <div className="workflow-gate"><LockKeyhole size={14} /><span>Project inputs have changed. This roadmap cannot be treated as current until its upstream planning is regenerated.</span></div> : null}
         <div className="workflow-heading">
           <div><span className="detail-kicker">IMPLEMENTATION PLAN / SEQUENCING</span><h2>Turn the approved design into buildable work.</h2><p>Each task includes acceptance criteria, verification instructions, dependencies and a self-contained coding prompt.</p></div>
-          <div className="project-detail-actions">
+          {!currentBlueprint ? <div className="project-detail-actions">
             {tasks.length > 0 ? <button className="secondary-btn" disabled={Boolean(busy)} onClick={() => setResetConfirmOpen((open) => !open)}><RefreshCw size={13} /> Reset roadmap</button> : null}
             <button className="primary-btn" disabled={Boolean(busy) || !discoveryApproved || !architectureApproved || hasRoadmap} onClick={() => generate("roadmap")}>{busy === "roadmap" ? <LoaderCircle size={14} className="spin" /> : <GitBranch size={14} />} {hasRoadmap ? "Roadmap generated" : "Generate roadmap"}</button>
-          </div>
+          </div> : null}
         </div>
         {currentBlueprint && activeTasks.length > 0 ? <div className="workflow-next-stage"><div><strong>Implementation plan ready.</strong><span>{activeTasks.length} ordered tasks and their atomic prompts are saved to this project.</span></div><button type="button" onClick={() => onNavigate("Prompt Studio")}>Next: Review atomic prompts <ArrowRight size={13} /></button></div> : null}
         {!currentBlueprint && !discoveryApproved ? <GateNotice text="Approve the latest discovery before generating the roadmap." onClick={() => onNavigate("Requirements")} /> : !currentBlueprint && !architectureApproved ? <GateNotice text="Approve an architecture proposal generated from the latest discovery." onClick={() => onNavigate("Architecture")} /> : null}
