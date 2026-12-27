@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./saas.css";
+import "./workspace-navigation.css";
 
 export const metadata: Metadata = {
   title: {
