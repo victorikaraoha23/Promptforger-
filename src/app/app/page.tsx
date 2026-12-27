@@ -468,20 +468,31 @@ export default function WorkspacePage() {
     finally { setProjectActionBusy(false); }
   }
 
-  async function deleteProject() {
-    if (!currentProject || projectActionBusy || !window.confirm(`Permanently delete “${currentProject.name}” and its uploaded files? This cannot be undone.`)) return;
+  async function deleteProjectById(projectId: string, projectName: string) {
+    if (projectActionBusy || !window.confirm(`Permanently delete “${projectName}” and its PromptForge data and uploaded files? This cannot be undone. Your connected GitHub repository will not be changed.`)) return;
     setProjectActionBusy(true);
     try {
-      const deletedId = currentProject.id;
-      const response = await fetch(`/api/projects/${deletedId}`, { method: "DELETE" });
+      const response = await fetch(`/api/projects/${projectId}`, { method: "DELETE" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Project could not be deleted.");
-      const remaining = projects.filter((project) => project.id !== deletedId && !project.archived_at);
-      setProjects((current) => current.filter((project) => project.id !== deletedId));
-      setActiveProject(remaining[0]?.id ?? ""); setActiveNav("Projects"); void refreshOverview();
-      setFailedUploadsByProject((current) => { const next = { ...current }; delete next[deletedId]; return next; }); notify("Project and its uploaded files deleted.");
+      const remaining = projects.filter((project) => project.id !== projectId && !project.archived_at);
+      setProjects((current) => current.filter((project) => project.id !== projectId));
+      setProjectFilesByProject((current) => { const next = { ...current }; delete next[projectId]; return next; });
+      setRequirementsByProject((current) => { const next = { ...current }; delete next[projectId]; return next; });
+      setFailedUploadsByProject((current) => { const next = { ...current }; delete next[projectId]; return next; });
+      if (activeProject === projectId) {
+        setActiveProject(remaining[0]?.id ?? "");
+        setActiveNav("Projects");
+      }
+      void refreshOverview();
+      notify(`“${projectName}” and its PromptForge data were deleted. Your GitHub repository was left untouched.`);
     } catch (error) { notify(error instanceof Error ? error.message : "Project could not be deleted."); }
     finally { setProjectActionBusy(false); }
+  }
+
+  async function deleteProject() {
+    if (!currentProject) return;
+    await deleteProjectById(currentProject.id, currentProject.name);
   }
 
   const currentRequirements = requirementsByProject[currentProject?.id ?? ""] ?? [];
@@ -785,10 +796,22 @@ export default function WorkspacePage() {
             <section className="panel">
               <div className="panel-head"><div><h2>All projects</h2><p>Select a project to continue its development plan.</p></div><span className="status">{projects.filter((project) => !project.archived_at).length} active projects</span></div>
               <div className="project-list">
-                {projects.filter((project) => !project.archived_at).map((project) => <button className="project-row" key={project.id} onClick={() => { selectProject(project.id); setActiveNav("Project detail"); }}><span className="project-icon"><FolderKanban size={17} /></span><span className="project-info"><strong>{project.name}</strong><small>{project.description}</small></span><span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span><ChevronRight size={15} /></button>)}
+                {projects.filter((project) => !project.archived_at).map((project) => (
+                  <div className="project-row-with-actions" key={project.id} style={{ display: "flex", alignItems: "stretch", gap: 8 }}>
+                    <button className="project-row" style={{ flex: 1, minWidth: 0 }} onClick={() => { selectProject(project.id); setActiveNav("Project detail"); }}>
+                      <span className="project-icon"><FolderKanban size={17} /></span>
+                      <span className="project-info"><strong>{project.name}</strong><small>{project.description}</small></span>
+                      <span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span>
+                      <ChevronRight size={15} />
+                    </button>
+                    <button type="button" aria-label={`Delete ${project.name}`} title="Delete project" disabled={projectActionBusy} onClick={() => void deleteProjectById(project.id, project.name)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "0 0 40px", border: "1px solid var(--line, #dedbd3)", borderRadius: 9, background: "transparent", color: "#b42318" }}>
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                ))}
                 {!projects.some((project) => !project.archived_at) ? <div className="empty-note">No active projects. Create one or restore an archived workspace.</div> : null}
               </div>
-              {projects.some((project) => project.archived_at) ? <div className="archived-projects"><div className="detail-kicker">ARCHIVED PROJECTS</div>{projects.filter((project) => project.archived_at).map((project) => <div className="archived-project-row" key={project.id}><div><strong>{project.name}</strong><small>{project.description}</small></div><button type="button" disabled={projectActionBusy} onClick={() => restoreProject(project.id)}>Restore</button></div>)}</div> : null}
+              {projects.some((project) => project.archived_at) ? <div className="archived-projects"><div className="detail-kicker">ARCHIVED PROJECTS</div>{projects.filter((project) => project.archived_at).map((project) => <div className="archived-project-row" key={project.id}><div><strong>{project.name}</strong><small>{project.description}</small></div><div style={{ display: "flex", alignItems: "center", gap: 10 }}><button type="button" disabled={projectActionBusy} onClick={() => restoreProject(project.id)}>Restore</button><button type="button" aria-label={`Permanently delete ${project.name}`} title="Delete permanently" disabled={projectActionBusy} onClick={() => void deleteProjectById(project.id, project.name)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", border: 0, background: "transparent", color: "#b42318", padding: 6 }}><Trash2 size={14} /></button></div></div>)}</div> : null}
             </section>
           ) : activeNav === "Requirements" ? (
             <section className="requirements-workspace">
