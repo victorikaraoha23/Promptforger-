@@ -44,6 +44,8 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }
         pageWidth: document.documentElement.scrollWidth,
         listCanScroll: list.scrollHeight > list.clientHeight,
         lastProjectReachable: Boolean(lastProject && lastProject.bottom <= listRect.bottom + 1),
+        dialogScrollHeight: element.scrollHeight,
+        dialogClientHeight: element.clientHeight,
       };
     });
     expect(geometry.left).toBeGreaterThanOrEqual(0);
