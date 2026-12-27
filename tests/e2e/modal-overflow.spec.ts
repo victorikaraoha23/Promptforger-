@@ -22,7 +22,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
     expect(geometry.top).toBeGreaterThanOrEqual(0);
     expect(geometry.bottom).toBeLessThanOrEqual(viewport.height);
     expect(geometry.pageWidth).toBeLessThanOrEqual(viewport.width);
-    expect(geometry.scrollHeight).toBeGreaterThan(geometry.clientHeight);
+    expect(geometry.listCanScroll).toBe(true);
+    expect(geometry.lastProjectReachable).toBe(true);
   });
 }
 
@@ -33,7 +34,17 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }
     await page.addStyleTag({ content: css });
     const geometry = await page.locator(".project-picker-dialog").evaluate((element) => {
       const rect = element.getBoundingClientRect();
-      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, scrollHeight: element.scrollHeight, clientHeight: element.clientHeight, pageWidth: document.documentElement.scrollWidth };
+      const list = element.querySelector<HTMLElement>(".project-picker-list");
+      if (!list) throw new Error("Project list is missing.");
+      list.scrollTop = list.scrollHeight;
+      const lastProject = list.lastElementChild?.getBoundingClientRect();
+      const listRect = list.getBoundingClientRect();
+      return {
+        left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+        pageWidth: document.documentElement.scrollWidth,
+        listCanScroll: list.scrollHeight > list.clientHeight,
+        lastProjectReachable: Boolean(lastProject && lastProject.bottom <= listRect.bottom + 1),
+      };
     });
     expect(geometry.left).toBeGreaterThanOrEqual(0);
     expect(geometry.right).toBeLessThanOrEqual(viewport.width);
