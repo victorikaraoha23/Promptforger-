@@ -99,7 +99,7 @@ export type ConsultationProposal = z.infer<typeof consultationProposalSchema>;
 export type ConsultationOutput = z.infer<typeof consultationOutputSchema>;
 
 function normalizeQuestion(value: string): string {
-  return value.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+  return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
 
 /**
