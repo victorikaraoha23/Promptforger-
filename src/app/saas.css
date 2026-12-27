@@ -82,7 +82,7 @@
 .project-journey-kicker { display:inline-flex; align-items:center; gap:6px; color:#866f8d; font-size:8px; font-weight:800; letter-spacing:.13em; white-space:nowrap; }
 .project-journey-revise { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px; padding:0 11px; border:1px solid rgba(117,84,183,.28); border-radius:5px; color:#684b83; background:#f5f0fa; font-size:9px; font-weight:750; cursor:pointer; white-space:nowrap; }
 .project-journey-revise:hover { border-color:#8b6ca7; background:#eee6f5; }
-.project-journey-track { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; }
+.project-journey-track { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:0; }
 .project-journey-step { position:relative; display:grid; grid-template-columns:27px minmax(0,1fr); grid-template-rows:auto auto; align-content:start; align-items:center; gap:4px 8px; min-width:0; min-height:53px; padding:2px 8px 4px 0; border:0; color:inherit; background:transparent; text-align:left; cursor:pointer; }
 .project-journey-marker { z-index:1; display:grid; place-items:center; width:25px; height:25px; border:1px solid rgba(95,78,102,.24); border-radius:50%; color:#928398; background:#f8f4e9; }
 .project-journey-step.is-complete .project-journey-marker { border-color:#66866d; color:#fff; background:#66866d; }
@@ -101,7 +101,7 @@
 .project-journey-foot button { display:inline-flex; align-items:center; gap:5px; flex:0 0 auto; padding:0; border:0; color:#7655a0; background:transparent; font-size:9px; font-weight:750; cursor:pointer; }
 @media(max-width:760px) {
   .project-journey { padding:14px 13px 11px; }
-  .project-journey-track { grid-template-columns:repeat(4,minmax(112px,1fr)); overflow-x:auto; padding:3px 0 7px; scrollbar-width:thin; }
+  .project-journey-track { grid-template-columns:repeat(5,minmax(112px,1fr)); overflow-x:auto; padding:3px 0 7px; scrollbar-width:thin; }
   .project-journey-step { padding-right:6px; }
   .project-journey-step-label { font-size:9px; }
   .project-journey-foot { align-items:flex-start; }

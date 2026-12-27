@@ -847,7 +847,7 @@ export default function WorkspacePage() {
               <div className="requirements-footnote"><ShieldCheck size={15} /><span>Requirements are stored in your private project database and remain available across sessions.</span></div>
             </section>
           ) : activeNav === "Consultation" ? (
-            <ConsultationPanel project={currentProject ?? null} onNotify={notify} onWorkspaceChanged={refreshOverview} />
+            <ConsultationPanel project={currentProject ?? null} onNotify={notify} onWorkspaceChanged={refreshOverview} onNavigate={setActiveNav} />
           ) : activeNav === "Project detail" ? (
             <section className="project-detail">
               <div className="project-detail-top">
