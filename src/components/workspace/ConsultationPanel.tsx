@@ -50,7 +50,10 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
   const [approvingChange, setApprovingChange] = useState(false);
   const latestTurn = turns[turns.length - 1];
   const proposal = latestTurn?.proposal;
-  const latestTurnApproved = Boolean(latestTurn && blueprints.some((blueprint) => blueprint.consultation_turn_id === latestTurn.id));
+  const approvedBlueprintForLatestTurn = latestTurn
+    ? blueprints.find((blueprint) => blueprint.consultation_turn_id === latestTurn.id)
+    : undefined;
+  const latestTurnApproved = Boolean(approvedBlueprintForLatestTurn);
 
   const load = useCallback(async () => {
     if (!project) return;
@@ -183,6 +186,15 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
     }
   }
 
+  function continueToNextStep() {
+    if (!approvedBlueprintForLatestTurn || stale || archived || buildingPackage) return;
+    if (approvedBlueprintForLatestTurn.package_generated || hasImplementation) {
+      onNavigate("Planning");
+      return;
+    }
+    void generateBuildPackage(approvedBlueprintForLatestTurn);
+  }
+
   async function approveProposal() {
     if (!project || !latestTurn || latestTurn.status !== "ready_for_review" || approving || stale) return;
     setApproving(true);
@@ -302,12 +314,21 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
               {approving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {approving ? "Approving…" : latestTurnApproved ? "Direction approved" : "Approve this direction"}
             </button>
             <p className="consultation-approve-note">{latestTurnApproved ? "This proposal is already saved in your approved blueprint history." : "Approval saves an immutable, versioned blueprint. You can continue refining the project later and approve a new version."}</p>
-            {latestTurnApproved && !hasImplementation && blueprints[0]?.consultation_turn_id === latestTurn?.id && !blueprints[0]?.package_generated ? (
+            {latestTurnApproved && approvedBlueprintForLatestTurn ? (
               <div className="consultation-next-step">
-                <div><strong>Your direction is approved.</strong><span>Next, turn it into an implementation plan with ordered tasks and atomic coding prompts.</span></div>
-                <button type="button" onClick={() => void generateBuildPackage(blueprints[0])} disabled={Boolean(buildingPackage) || stale || archived}>
-                  {buildingPackage === blueprints[0].id ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
-                  <span>{buildingPackage === blueprints[0].id ? "Creating implementation plan…" : "Next: Create implementation plan"}</span>
+                <div>
+                  <strong>Your direction is approved.</strong>
+                  <span>{approvedBlueprintForLatestTurn.package_generated || hasImplementation
+                    ? "Your implementation plan is ready for the next stage."
+                    : "Next, create the implementation plan with ordered tasks and atomic coding prompts."}</span>
+                </div>
+                <button type="button" onClick={continueToNextStep} disabled={Boolean(buildingPackage) || stale || archived}>
+                  {buildingPackage === approvedBlueprintForLatestTurn.id ? <LoaderCircle size={15} className="spin" /> : <ArrowUp size={15} />}
+                  <span>{buildingPackage === approvedBlueprintForLatestTurn.id
+                    ? "Creating implementation plan…"
+                    : approvedBlueprintForLatestTurn.package_generated || hasImplementation
+                      ? "Next: Open implementation plan"
+                      : "Next: Create implementation plan"}</span>
                 </button>
               </div>
             ) : null}
