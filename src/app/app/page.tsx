@@ -440,19 +440,28 @@ export default function WorkspacePage() {
     finally { setProjectActionBusy(false); }
   }
 
-  async function archiveProject() {
-    if (!currentProject || projectActionBusy || !window.confirm(`Archive “${currentProject.name}”? You can restore it later.`)) return;
+  async function archiveProjectById(projectId: string, projectName: string) {
+    if (projectActionBusy || !window.confirm(`Move “${projectName}” to Trash? You can restore it later. Nothing will be permanently deleted.`)) return;
     setProjectActionBusy(true);
     try {
-      const response = await fetch(`/api/projects/${currentProject.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: true }) });
+      const response = await fetch(`/api/projects/${projectId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: true }) });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? "Project could not be archived.");
-      const archivedId = currentProject.id;
-      setProjects((current) => current.map((project) => project.id === archivedId ? { ...project, archived_at: payload.project.archived_at } : project));
-      const next = projects.find((project) => project.id !== archivedId && !project.archived_at);
-      setActiveProject(next?.id ?? ""); setActiveNav("Projects"); void refreshOverview(); notify("Project archived.");
-    } catch (error) { notify(error instanceof Error ? error.message : "Project could not be archived."); }
+      if (!response.ok) throw new Error(payload.error ?? "Project could not be moved to Trash.");
+      setProjects((current) => current.map((project) => project.id === projectId ? { ...project, archived_at: payload.project.archived_at } : project));
+      if (activeProject === projectId) {
+        const next = projects.find((project) => project.id !== projectId && !project.archived_at);
+        setActiveProject(next?.id ?? "");
+        setActiveNav("Projects");
+      }
+      void refreshOverview();
+      notify(`“${projectName}” moved to Trash. You can restore it from the Projects page.`);
+    } catch (error) { notify(error instanceof Error ? error.message : "Project could not be moved to Trash."); }
     finally { setProjectActionBusy(false); }
+  }
+
+  async function archiveProject() {
+    if (!currentProject) return;
+    await archiveProjectById(currentProject.id, currentProject.name);
   }
 
   async function restoreProject(projectId: string) {
@@ -470,6 +479,11 @@ export default function WorkspacePage() {
 
   async function deleteProjectById(projectId: string, projectName: string) {
     if (projectActionBusy || !window.confirm(`Permanently delete “${projectName}” and its PromptForge data and uploaded files? This cannot be undone. Your connected GitHub repository will not be changed.`)) return;
+    const confirmation = window.prompt(`To permanently delete this project, type its name exactly:\n\n${projectName}`);
+    if (confirmation !== projectName) {
+      if (confirmation !== null) notify("Project name did not match. Nothing was deleted.");
+      return;
+    }
     setProjectActionBusy(true);
     try {
       const response = await fetch(`/api/projects/${projectId}`, { method: "DELETE" });
@@ -804,7 +818,7 @@ export default function WorkspacePage() {
                       <span className="project-progress"><span className="project-progress-label"><span>Progress</span><strong>{project.progress}%</strong></span><span className="progress-track"><span className="progress-value" style={{ width: `${project.progress}%` }} /></span></span>
                       <ChevronRight size={15} />
                     </button>
-                    <button type="button" aria-label={`Delete ${project.name}`} title="Delete project" disabled={projectActionBusy} onClick={() => void deleteProjectById(project.id, project.name)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "0 0 40px", border: "1px solid var(--line, #dedbd3)", borderRadius: 9, background: "transparent", color: "#b42318" }}>
+                    <button type="button" aria-label={`Move ${project.name} to Trash`} title="Move to Trash" disabled={projectActionBusy} onClick={() => void archiveProjectById(project.id, project.name)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "0 0 40px", border: "1px solid var(--line, #dedbd3)", borderRadius: 9, background: "transparent", color: "#b42318" }}>
                       <Trash2 size={15} />
                     </button>
                   </div>
@@ -884,7 +898,7 @@ export default function WorkspacePage() {
             <section className="project-detail">
               <div className="project-detail-top">
                 <button className="text-link" onClick={() => setActiveNav("Projects")}><ArrowRight size={13} className="back-arrow" /> All projects</button>
-                <div className="project-detail-actions"><button type="button" className="primary-btn" onClick={() => setActiveNav("Consultation")}><MessageSquareText size={13} /> Start consultation</button><button type="button" className="secondary-btn" onClick={openProjectEditor}>Edit details</button><button type="button" className="secondary-btn" disabled={projectActionBusy} onClick={archiveProject}>Archive</button><button type="button" className="danger-text-btn" disabled={projectActionBusy} onClick={deleteProject}>Delete</button></div>
+                <div className="project-detail-actions"><button type="button" className="primary-btn" onClick={() => setActiveNav("Consultation")}><MessageSquareText size={13} /> Start consultation</button><button type="button" className="secondary-btn" onClick={openProjectEditor}>Edit details</button><button type="button" className="secondary-btn" disabled={projectActionBusy} onClick={archiveProject}>Archive</button><button type="button" className="secondary-btn" disabled={projectActionBusy} onClick={archiveProject}>Move to Trash</button></div>
               </div>
               <div className="project-detail-hero">
                 <div className="project-detail-identity">
