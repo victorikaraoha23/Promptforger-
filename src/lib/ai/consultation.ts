@@ -64,6 +64,8 @@ export const consultationOutputSchema = z.object({
  */
 export const consultationModelOutputSchema = z.object({
   reply: z.string(),
+  // Indexes refer to the openQuestions array in CURRENT WORKING PROPOSAL.
+  resolvedOpenQuestionIndexes: z.array(z.number().int().nonnegative()),
   status: z.enum(["needs_input", "ready_for_review"]),
   proposal: z.object({
     productSummary: z.string(),
@@ -95,6 +97,35 @@ export const consultationModelOutputSchema = z.object({
 
 export type ConsultationProposal = z.infer<typeof consultationProposalSchema>;
 export type ConsultationOutput = z.infer<typeof consultationOutputSchema>;
+
+function normalizeQuestion(value: string): string {
+  return value.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+}
+
+/**
+ * Keep prior questions open unless the model explicitly identifies their
+ * zero-based index as answered. This prevents a regenerated proposal from
+ * silently dropping unanswered decisions, while allowing intent-based answers
+ * to close a question even when the user does not repeat its exact wording.
+ */
+export function reconcileOpenQuestions(
+  previousQuestions: ConsultationProposal["openQuestions"],
+  generatedQuestions: ConsultationProposal["openQuestions"],
+  resolvedIndexes: number[],
+): ConsultationProposal["openQuestions"] {
+  const resolved = new Set(resolvedIndexes.filter((index) => Number.isInteger(index) && index >= 0 && index < previousQuestions.length));
+  const resolvedText = new Set([...resolved].map((index) => normalizeQuestion(previousQuestions[index].question)));
+  const next = generatedQuestions.filter((question) => !resolvedText.has(normalizeQuestion(question.question)));
+  for (let index = 0; index < previousQuestions.length; index += 1) {
+    if (resolved.has(index)) continue;
+    const prior = previousQuestions[index];
+    const normalized = normalizeQuestion(prior.question);
+    const existingIndex = next.findIndex((question) => normalizeQuestion(question.question) === normalized);
+    if (existingIndex === -1) next.push(prior);
+    else next[existingIndex] = { ...prior, ...next[existingIndex] };
+  }
+  return next.slice(0, 10);
+}
 
 export function buildConsultationPrompt(input: {
   projectName: string;
