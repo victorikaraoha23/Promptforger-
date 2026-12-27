@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildConsultationPrompt, consultationModelOutputSchema, consultationOutputSchema } from "./consultation.ts";
+import { buildConsultationPrompt, consultationModelOutputSchema, consultationOutputSchema, reconcileOpenQuestions } from "./consultation.ts";
 
 test("consultation proposal schema requires a complete engineering direction", () => {
   const result = consultationOutputSchema.safeParse({
@@ -53,6 +53,45 @@ test("consultation prompt requires decisive engineering and preserves explicit f
   assert.match(prompt, /Ask a question only when a missing answer blocks/);
 });
 
+test("consultation prompt resolves indirect answers by intent and preserves the answer", () => {
+  const prompt = buildConsultationPrompt({
+    projectName: "Example",
+    projectDescription: "Build a question service.",
+    sourceContext: "",
+    previousProposal: {
+      productSummary: "A service that processes user questions.",
+      targetUsers: [], coreCapabilities: [],
+      architecture: { style: "A simple service", components: [], stack: [], dataModel: [], integrations: [] },
+      securityAndPrivacy: [], risks: [], assumptions: [],
+      openQuestions: [{ question: "What daily request volume should the service support?", whyItMatters: "This determines quota and capacity.", blocking: true }],
+      deliveryApproach: [{ phase: "Build", outcome: "Deliver the question service." }, { phase: "Verify", outcome: "Verify its main workflow." }],
+      costAndComplexity: "Keep the service small."
+    },
+    conversation: [],
+    userMessage: "spec 100 questions per day"
+  });
+  assert.match(prompt, /Interpret the user's meaning, not just literal keyword/);
+  assert.match(prompt, /spec 100 questions per day/);
+  assert.match(prompt, /resolvedOpenQuestionIndexes/);
+});
+
+test("open-question reconciliation closes answered questions and retains unanswered ones", () => {
+  const previous = [
+    { question: "What daily request volume should the service support?", whyItMatters: "This determines quota and capacity.", blocking: true },
+    { question: "Which payment provider must be supported?", whyItMatters: "This affects the billing integration.", blocking: true }
+  ];
+  const result = reconcileOpenQuestions(previous, [], [0]);
+  assert.deepEqual(result, [previous[1]]);
+});
+
+test("open-question reconciliation does not close a question without an explicit resolution", () => {
+  const previous = [
+    { question: "What daily request volume should the service support?", whyItMatters: "This determines quota and capacity.", blocking: true }
+  ];
+  const result = reconcileOpenQuestions(previous, [], []);
+  assert.deepEqual(result, previous);
+});
+
 
 test("provider schema stays permissive while the persisted consultation schema remains strict", () => {
   const proposal = {
@@ -70,7 +109,7 @@ test("provider schema stays permissive while the persisted consultation schema r
     ],
     costAndComplexity: "A practical, low-maintenance implementation."
   };
-  const candidate = { reply: "A".repeat(5100), status: "ready_for_review", proposal };
+  const candidate = { reply: "A".repeat(5100), status: "ready_for_review", resolvedOpenQuestionIndexes: [], proposal };
   assert.equal(consultationModelOutputSchema.safeParse(candidate).success, true);
   assert.equal(consultationOutputSchema.safeParse(candidate).success, false);
 });

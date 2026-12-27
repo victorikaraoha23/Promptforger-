@@ -64,6 +64,8 @@ export const consultationOutputSchema = z.object({
  */
 export const consultationModelOutputSchema = z.object({
   reply: z.string(),
+  // Indexes refer to the openQuestions array in CURRENT WORKING PROPOSAL.
+  resolvedOpenQuestionIndexes: z.array(z.number().int().nonnegative()),
   status: z.enum(["needs_input", "ready_for_review"]),
   proposal: z.object({
     productSummary: z.string(),
@@ -96,6 +98,35 @@ export const consultationModelOutputSchema = z.object({
 export type ConsultationProposal = z.infer<typeof consultationProposalSchema>;
 export type ConsultationOutput = z.infer<typeof consultationOutputSchema>;
 
+function normalizeQuestion(value: string): string {
+  return value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+}
+
+/**
+ * Keep prior questions open unless the model explicitly identifies their
+ * zero-based index as answered. This prevents a regenerated proposal from
+ * silently dropping unanswered decisions, while allowing intent-based answers
+ * to close a question even when the user does not repeat its exact wording.
+ */
+export function reconcileOpenQuestions(
+  previousQuestions: ConsultationProposal["openQuestions"],
+  generatedQuestions: ConsultationProposal["openQuestions"],
+  resolvedIndexes: number[],
+): ConsultationProposal["openQuestions"] {
+  const resolved = new Set(resolvedIndexes.filter((index) => Number.isInteger(index) && index >= 0 && index < previousQuestions.length));
+  const resolvedText = new Set([...resolved].map((index) => normalizeQuestion(previousQuestions[index].question)));
+  const next = generatedQuestions.filter((question) => !resolvedText.has(normalizeQuestion(question.question)));
+  for (let index = 0; index < previousQuestions.length; index += 1) {
+    if (resolved.has(index)) continue;
+    const prior = previousQuestions[index];
+    const normalized = normalizeQuestion(prior.question);
+    const existingIndex = next.findIndex((question) => normalizeQuestion(question.question) === normalized);
+    if (existingIndex === -1) next.push(prior);
+    else next[existingIndex] = { ...prior, ...next[existingIndex] };
+  }
+  return next.slice(0, 10);
+}
+
 export function buildConsultationPrompt(input: {
   projectName: string;
   projectDescription: string;
@@ -120,6 +151,16 @@ ${input.conversation.map((message) => `${message.role.toUpperCase()}: ${message.
 
 LATEST USER MESSAGE:
 ${input.userMessage}
+
+OPEN-QUESTION ANSWER RECONCILIATION — REQUIRED ON EVERY TURN:
+- Review every item in CURRENT WORKING PROPOSAL.openQuestions against the full conversation and latest user message.
+- Interpret the user's meaning, not just literal keywords or exact-phrase matches. A short, informal, indirect, or imperfectly phrased reply can still answer a question when its intent is reasonably clear.
+- Example: if the open question asks about the allowed daily volume and the user says "spec 100 questions per day", treat that as an answer of 100 questions per day. Do not leave it open because the wording differs.
+- For every prior open question answered or safely inferable from context, include its zero-based index in resolvedOpenQuestionIndexes. Do not require the user to say "I am answering question 1".
+- Do not mark a question resolved from a vague statement that does not establish an answer. Keep genuinely unanswered questions open.
+- Incorporate each resolved answer into relevant proposal fields (requirements, capabilities, assumptions, limits, cost, architecture, etc.). Do not merely close the question without preserving the answer.
+- Preserve exact wording for prior questions that remain unresolved. Do not rephrase a resolved prior question into a new open question.
+- Return an empty resolvedOpenQuestionIndexes array when no prior question was answered. Indexes refer to the ordered openQuestions array in CURRENT WORKING PROPOSAL.
 
 ROLE AND DECISION STANDARD:
 Act as a principal software engineer, product architect and pragmatic technical lead. You are accountable for the quality of the recommendation. Do not behave like a passive chatbot, sales assistant, or agreeable brainstorming partner.
