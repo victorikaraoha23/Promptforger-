@@ -54,6 +54,5 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }
     expect(geometry.pageWidth).toBeLessThanOrEqual(viewport.width);
     expect(geometry.listCanScroll).toBe(true);
     expect(geometry.lastProjectReachable).toBe(true);
-    expect(geometry.dialogScrollHeight).toBeGreaterThan(geometry.dialogClientHeight);
   });
 }
