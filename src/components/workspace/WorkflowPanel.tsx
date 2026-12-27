@@ -350,6 +350,33 @@ export function WorkflowPanel({
     onNotify("Implementation plan exported as Markdown.");
   }
 
+  async function downloadAgentHandoff() {
+    if (!project || busy) return;
+    setBusy("agent-handoff");
+    try {
+      const response = await fetch(`/api/projects/${project.id}/handoff`);
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error ?? "The agent handoff could not be downloaded.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const filename = project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "promptforge-project";
+      link.href = url;
+      link.download = `${filename}-agent-handoff.zip`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      onNotify("Agent handoff ZIP downloaded. Give it to your coding agent before implementation.");
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : "The agent handoff could not be downloaded.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function copyProjectHandoff() {
     if (!project) return;
     const markdown = buildProjectResumeMarkdown({
@@ -532,7 +559,7 @@ export function WorkflowPanel({
             </> : null}
           </div>
         </div>
-        {currentBlueprint && activeTasks.length > 0 && !planBlueprintMismatch ? <div className="workflow-next-stage"><div><strong>Implementation plan ready.</strong><span>{activeTasks.length} ordered tasks and their atomic prompts are saved to this project.</span></div><button type="button" onClick={() => onNavigate("Prompt Studio")}>Next: Review atomic prompts <ArrowRight size={13} /></button></div> : null}
+        {currentBlueprint && activeTasks.length > 0 && !planBlueprintMismatch ? <div className="workflow-next-stage"><div><strong>Implementation plan ready.</strong><span>{activeTasks.length} ordered tasks and their atomic prompts are saved to this project.</span></div><div className="project-detail-actions"><button type="button" className="secondary-btn" disabled={Boolean(busy)} onClick={() => void downloadAgentHandoff()}>{busy === "agent-handoff" ? <LoaderCircle size={13} className="spin" /> : <Download size={13} />} {busy === "agent-handoff" ? "Preparing ZIP…" : "Download agent ZIP"}</button><button type="button" onClick={() => onNavigate("Prompt Studio")}>Next: Review atomic prompts <ArrowRight size={13} /></button></div></div> : null}
         {!currentBlueprint && !discoveryApproved ? <GateNotice text="Approve the latest discovery before generating the roadmap." onClick={() => onNavigate("Requirements")} /> : !currentBlueprint && !architectureApproved ? <GateNotice text="Approve an architecture proposal generated from the latest discovery." onClick={() => onNavigate("Architecture")} /> : null}
         {resetConfirmOpen ? <div className="workflow-gate workflow-reset-confirm"><div><strong>Archive this roadmap and start again?</strong><p>This preserves every task, dependency, coding prompt, completion status, note and evidence record. Active tasks are cleared so you can revise requirements and regenerate the plan. The previous plan will remain available below.</p></div><div className="workflow-actions"><button className="secondary-btn" disabled={Boolean(busy)} onClick={() => setResetConfirmOpen(false)}>Keep current roadmap</button><button className="primary-btn" disabled={Boolean(busy)} onClick={() => void resetRoadmap()}>{busy === "reset-roadmap" ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />} Archive & reset</button></div></div> : null}
         {roadmap && !roadmapStale ? <article className="workflow-paper">
