@@ -1,0 +1,96 @@
+/* PromptForge workspace navigation — reference-led layout in the existing field-notebook palette. */
+.app-shell > .sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  width: 272px;
+  min-width: 272px;
+  height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,.18) transparent;
+}
+.app-shell > .sidebar .brand { min-height: 58px; }
+.app-shell > .sidebar .workspace-switch {
+  min-height: 72px;
+  margin-bottom: 30px;
+  padding: 12px;
+}
+.app-shell > .sidebar .nav-list { gap: 5px; }
+.app-shell > .sidebar .nav-item {
+  min-height: 46px;
+  padding: 11px 12px;
+  gap: 12px;
+  font-size: 13px;
+}
+.app-shell > .sidebar .nav-item svg { width: 18px; height: 18px; flex: 0 0 18px; }
+.app-shell > .sidebar .nav-label { padding-bottom: 11px; }
+.app-shell > .sidebar .usage-card { margin-top: 22px; padding: 15px; }
+.app-shell > .sidebar .profile-row { min-height: 56px; padding-top: 14px; }
+.app-shell > .sidebar .profile-copy { min-width: 0; }
+.app-shell > .sidebar .profile-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-shell > .sidebar .profile-row > button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+.app-shell > .sidebar .profile-row > button:hover {
+  border-color: rgba(255,255,255,.16);
+  background: rgba(255,255,255,.06);
+}
+.app-shell > .mobile-overlay { display: none; }
+
+@media (max-width: 1050px) and (min-width: 761px) {
+  .app-shell > .sidebar { width: 248px; min-width: 248px; }
+}
+@media (max-width: 760px) {
+  .app-shell > .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 60;
+    width: min(390px, 88vw);
+    min-width: 0;
+    max-width: 88vw;
+    height: 100dvh;
+    padding-top: max(24px, env(safe-area-inset-top));
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+    transform: translateX(-102%);
+    transition: transform .24s cubic-bezier(.2,.75,.25,1);
+    box-shadow: 18px 0 48px rgba(27,17,34,.28);
+  }
+  .app-shell > .sidebar.open { transform: translateX(0); }
+  .app-shell > .sidebar .brand { padding-bottom: 30px; }
+  .app-shell > .sidebar .workspace-switch { margin-bottom: 28px; }
+  .app-shell > .mobile-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 59;
+    width: 100%;
+    height: 100dvh;
+    border: 0;
+    padding: 0;
+    background: rgba(35,24,40,.5);
+    backdrop-filter: blur(2px);
+  }
+  .app-shell .mobile-menu {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    color: #4c3b50;
+    background: #fffdf7;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell > .sidebar { transition: none !important; }
+}
