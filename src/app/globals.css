@@ -43,10 +43,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .app-shell { display: flex; min-height: 100vh; }
 .sidebar {
-  position: sticky; top: 0; display: flex; width: 248px; height: 100vh; flex: 0 0 248px;
-  flex-direction: column; padding: 24px 16px 18px; border-right: 1px solid var(--line);
+  position: sticky; top: 0; display: flex; width: 248px; height: 100dvh; max-height: 100dvh; min-height: 0; flex: 0 0 248px;
+  box-sizing: border-box; flex-direction: column; overflow-y: auto; overscroll-behavior-y: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(198,230,75,.38) transparent;
+  padding: 24px 16px max(18px, env(safe-area-inset-bottom)); border-right: 1px solid var(--line);
   background: rgba(19, 18, 28, .78); backdrop-filter: blur(22px);
 }
+.sidebar > * { flex-shrink: 0; }
+.sidebar .sidebar-spacer { flex: 1 0 18px; }
+.sidebar::-webkit-scrollbar { width: 6px; }
+.sidebar::-webkit-scrollbar-track { background: transparent; }
+.sidebar::-webkit-scrollbar-thumb { border-radius: 8px; background: rgba(198,230,75,.3); }
+.sidebar::-webkit-scrollbar-thumb:hover { background: rgba(198,230,75,.55); }
 .brand { display: flex; align-items: center; gap: 11px; padding: 0 10px 30px; }
 .brand-symbol {
   display: grid; width: 35px; height: 35px; place-items: center; border-radius: 12px;
