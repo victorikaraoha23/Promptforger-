@@ -302,7 +302,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
               {approving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {approving ? "Approving…" : latestTurnApproved ? "Direction approved" : "Approve this direction"}
             </button>
             <p className="consultation-approve-note">{latestTurnApproved ? "This proposal is already saved in your approved blueprint history." : "Approval saves an immutable, versioned blueprint. You can continue refining the project later and approve a new version."}</p>
-            {latestTurnApproved && blueprints[0]?.consultation_turn_id === latestTurn?.id && !blueprints[0]?.package_generated ? (
+            {latestTurnApproved && !hasImplementation && blueprints[0]?.consultation_turn_id === latestTurn?.id && !blueprints[0]?.package_generated ? (
               <div className="consultation-next-step">
                 <div><strong>Your direction is approved.</strong><span>Next, turn it into an implementation plan with ordered tasks and atomic coding prompts.</span></div>
                 <button type="button" onClick={() => void generateBuildPackage(blueprints[0])} disabled={Boolean(buildingPackage) || stale || archived}>
