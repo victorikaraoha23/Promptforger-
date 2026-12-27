@@ -52,6 +52,30 @@ test.describe("authenticated project workflow", () => {
     "Configure the Supabase project URL/key and E2E_TEST_EMAIL/E2E_TEST_PASSWORD for a dedicated test account.",
   );
 
+  test("desktop sidebar stays within the viewport and scrolls independently", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await page.goto("/login");
+    await page.getByLabel("Email address").fill(email!);
+    await page.getByLabel("Password").fill(password!);
+    await page.getByRole("button", { name: /^sign in/i }).click();
+    await expect(page).toHaveURL(/\\/app(?:\\?.*)?$/);
+
+    const sidebar = page.locator(".sidebar");
+    await expect(sidebar).toBeVisible();
+    const dimensions = await sidebar.evaluate((element) => ({
+      height: element.getBoundingClientRect().height,
+      clientHeight: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+    }));
+    expect(dimensions.height).toBeLessThanOrEqual(480);
+    expect(dimensions.scrollHeight).toBeGreaterThan(dimensions.clientHeight);
+    const scrollTop = await sidebar.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+      return element.scrollTop;
+    });
+    expect(scrollTop).toBeGreaterThan(0);
+  });
+
   test("a signed-in owner can ingest sources, plan, export, and rebuild a project", async ({ page }) => {
     const projectName = `PromptForge E2E ${Date.now()}`;
     let projectCreationAttempted = false;
