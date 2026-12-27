@@ -1039,6 +1039,12 @@ body {
 .proposal-item-title small { color:var(--subtle); font-size:9px; }
 .consultation-approve { width:calc(100% - 38px); margin:0 19px 8px; }
 .consultation-approve-note { margin:0 19px 18px; color:var(--subtle); font-size:9px; line-height:1.5; }
+.consultation-next-step { display:grid; gap:10px; margin:0 19px 18px; padding:13px; border:1px solid var(--line); border-radius:9px; background:var(--panel-soft); }
+.consultation-next-step>div { display:grid; gap:4px; }
+.consultation-next-step strong { color:var(--text); font-size:11px; }
+.consultation-next-step span { color:var(--muted); font-size:10px; line-height:1.5; }
+.consultation-next-step button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:38px; padding:0 13px; border:0; border-radius:7px; background:var(--violet); color:#fff; font-size:10px; font-weight:750; cursor:pointer; }
+.consultation-next-step button:disabled { opacity:.55; cursor:wait; }
 .consultation-history { padding:15px 19px; border-top:1px solid var(--line); background:var(--panel-soft); }
 .consultation-history h4 { display:flex; align-items:center; gap:6px; }
 .consultation-history>div { display:flex; justify-content:space-between; gap:10px; margin-top:8px; font-size:10px; }
