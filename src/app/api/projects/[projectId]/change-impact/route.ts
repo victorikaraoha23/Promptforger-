@@ -55,8 +55,9 @@ export async function POST(request: Request, { params }: RouteContext) {
     const { data: reserved, error: usageError } = await supabase.rpc("reserve_generation_usage");
     if (usageError) return NextResponse.json({ error: "Could not reserve AI usage. Retry shortly." }, { status: 503 });
     if (!reserved) return NextResponse.json({ error: "Daily AI planning limit reached. Try again later." }, { status: 429 });
+    const safeRequest = redactSensitiveText(parsed.data.request);
     const prompt = buildChangeImpactPrompt({
-      request: redactSensitiveText(parsed.data.request),
+      request: safeRequest,
       blueprint: { redactedContext: redactSensitiveText((JSON.stringify(blueprint.content) ?? "{}")) },
       tasks: (tasks ?? []).map((task) => ({
         ...task,
@@ -93,7 +94,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     };
     const { data: saved, error: saveError } = await supabase.from("project_blueprint_change_proposals").insert({
       project_id: projectId, owner_id: user.id, source_blueprint_id: blueprint.id,
-      source_blueprint_version: blueprint.version, request: parsed.data.request,
+      source_blueprint_version: blueprint.version, request: safeRequest,
       impact_plan: plan, project_snapshot: snapshot,
     }).select("id,source_blueprint_version,request,impact_plan,status,created_at").single();
     if (saveError || !saved) return NextResponse.json({ error: "The impact plan could not be saved. No project artifacts were changed." }, { status: 500 });
