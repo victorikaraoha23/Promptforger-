@@ -55,10 +55,10 @@ type Project = {
 const navItems = [
   { label: "Overview", icon: LayoutDashboard },
   { label: "Projects", icon: FolderKanban, count: true },
-  { label: "Consultation", icon: MessageSquareText },
-  { label: "Planning", icon: Compass },
-  { label: "Tasks & Progress", icon: ListChecks },
-  { label: "Activity", icon: Activity }
+  { label: "Consultation", displayLabel: "Define product", icon: MessageSquareText },
+  { label: "Planning", displayLabel: "Build plan", icon: Compass },
+  { label: "Tasks & Progress", displayLabel: "Build & track", icon: ListChecks },
+  { label: "Activity", displayLabel: "Project history", icon: Activity }
 ];
 
 
@@ -651,6 +651,7 @@ export default function WorkspacePage() {
     }
   };
   const activeSection = sectionContent[activeNav];
+  const activeNavTitle = navItems.find((item) => item.label === activeNav)?.displayLabel ?? activeNav;
   const currentJourney = currentProject ? journeyByProject[currentProject.id] : undefined;
   const normalizedCommandQuery = commandQuery.trim().toLowerCase();
   const matchingNavigation = navItems.filter((item) => item.label.toLowerCase().includes(normalizedCommandQuery));
@@ -675,10 +676,10 @@ export default function WorkspacePage() {
 
         <div className="nav-label">Your work</div>
         <nav className="nav-list" aria-label="Main navigation">
-          {navItems.map(({ label, icon: Icon, count }) => (
+          {navItems.map(({ label, displayLabel, icon: Icon, count }) => (
             <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); setMobileNavOpen(false); }}>
               <Icon size={16} strokeWidth={1.8} />
-              <span>{label}</span>
+              <span>{displayLabel ?? label}</span>
               {count ? <span className="nav-count">{projects.filter((project) => !project.archived_at).length}</span> : null}
             </button>
           ))}
@@ -727,7 +728,7 @@ export default function WorkspacePage() {
           <div className="page-heading">
             <div>
               <div className="eyebrow"><span className="eyebrow-dot" /> YOUR DEVELOPMENT, WITH DIRECTION <span className="preview-badge">{dataLoading ? "SYNCING WORKSPACE" : "LIVE WORKSPACE DATA"}</span></div>
-              <h1>{isOverview ? "Make the next step obvious." : activeNav === "Project detail" ? currentProject?.name ?? "Project workspace" : activeNav}</h1>
+              <h1>{isOverview ? "Make the next step obvious." : activeNav === "Project detail" ? currentProject?.name ?? "Project workspace" : activeNavTitle}</h1>
               <p>{isOverview ? "A working plan for turning a product idea into clear, reviewable implementation steps." : activeNav === "Project detail" ? "A single place to understand the brief, see the current state and decide what comes next." : activeNav === "Projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Consultation" ? "Work through the product and technical decisions with an experienced engineering partner." : activeNav === "Prompt Studio" ? "Reusable instructions for more consistent AI-assisted development." : activeNav === "Requirements" ? "Clarify the product, its users, constraints and open questions." : activeNav === "Architecture" ? "Review system boundaries and technical decisions before implementation." : activeNav === "Planning" ? "Shape the approved direction into phases, tasks and dependencies." : activeNav === "Tasks & Progress" ? "Track what is ready, underway, blocked and supported by evidence." : activeNav === "Settings" ? "Workspace preferences and account controls." : "A running history of the decisions and progress across your workspace."}</p>
             </div>
             <Button variant="primary" onClick={() => activeNav === "Requirements" && currentProject ? openNewRequirement() : setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> {activeNav === "Requirements" && currentProject ? "Add requirement" : "New project"}</Button>
@@ -794,12 +795,28 @@ export default function WorkspacePage() {
                 {nextTasks.slice(0, 2).map((task) => <article className="prompt-card" key={task.id}><div className="prompt-card-top"><span className="prompt-index">{task.phase}</span><span className="status">{task.status.replaceAll("_", " ")}</span></div><h3>{task.title}</h3><p>{task.description}</p><button className="text-link" onClick={() => { selectProject(task.project_id); setActiveNav("Tasks & Progress"); }}>Open task <ArrowRight size={13} /></button></article>)}
                 {!nextTasks.length ? <article className="prompt-card"><div className="prompt-card-top"><span className="prompt-index">START HERE</span><Sparkles size={15} /></div><h3>Build your first project plan</h3><p>Create a project, generate its discovery brief, approve the architecture and produce your first implementation roadmap.</p><button className="text-link" onClick={() => setActiveNav("Projects")}>Open projects <ArrowRight size={13} /></button></article> : null}
               </section>
+              {currentProject ? (
               <section className="roadmap-panel">
-                <div className="roadmap-heading"><div><div className="eyebrow"><GitBranch size={12} /> PLANNING WORKFLOW</div><h2>From idea to build sequence.</h2><p>Each stage unlocks the next after you review and approve the work.</p></div></div>
+                <div className="roadmap-heading"><div><div className="eyebrow"><FileText size={12} /> PROJECT DELIVERABLES</div><h2>Everything you need to start building.</h2><p>These are the outputs PromptForge creates as your project moves forward.</p></div></div>
                 <div className="roadmap-list">
-                  {[{ key: "discovery", title: "Product discovery", detail: "Requirements, questions and assumptions", section: "Requirements" }, { key: "architecture", title: "Architecture review", detail: "System boundaries, stack and trade-offs", section: "Architecture" }, { key: "roadmap", title: "Implementation roadmap", detail: "Phases, dependencies and coding prompts", section: "Planning" }].map((stage, index) => <button type="button" className="roadmap-row" key={stage.key} onClick={() => setActiveNav(stage.section)}><div className="roadmap-state">{stageStatus[`${currentProject?.id}:${stage.key}`] ? <Check size={13} /> : <span />}</div><div className="roadmap-copy"><div className="roadmap-title">0{index + 1} <strong>{stage.title}</strong></div><p>{stage.detail}</p></div><span className="roadmap-state-label">{stage.key === "roadmap" ? stageStatus[`${currentProject?.id}:${stage.key}`] ? "Generated" : "Review" : stageStatus[`${currentProject?.id}:${stage.key}`] ? "Approved" : "Review"}</span><ChevronRight size={14} /></button>)}
+                  <button type="button" className="roadmap-row" onClick={() => setActiveNav("Consultation")}>
+                    <div className="roadmap-state">{currentJourney?.hasApprovedDirection ? <Check size={13} /> : <span />}</div>
+                    <div className="roadmap-copy"><div className="roadmap-title">01 <strong>Product specification & technical direction</strong></div><p>Product scope, user needs, architecture, stack, risks and decisions.</p></div>
+                    <span className="roadmap-state-label">{currentJourney?.hasApprovedDirection ? "Approved" : "In progress"}</span><ChevronRight size={14} />
+                  </button>
+                  <button type="button" className="roadmap-row" onClick={() => setActiveNav("Planning")}>
+                    <div className="roadmap-state">{(stageStatus[`${currentProject?.id}:roadmap`] || (currentJourney?.taskCount ?? 0) > 0) ? <Check size={13} /> : <span />}</div>
+                    <div className="roadmap-copy"><div className="roadmap-title">02 <strong>Implementation roadmap</strong></div><p>Phases, milestones, dependencies and ordered development tasks.</p></div>
+                    <span className="roadmap-state-label">{stageStatus[`${currentProject?.id}:roadmap`] || (currentJourney?.taskCount ?? 0) > 0 ? "Generated" : "Next"}</span><ChevronRight size={14} />
+                  </button>
+                  <button type="button" className="roadmap-row" onClick={() => setActiveNav("Prompt Studio")}>
+                    <div className="roadmap-state">{(currentJourney?.taskCount ?? 0) > 0 ? <Check size={13} /> : <span />}</div>
+                    <div className="roadmap-copy"><div className="roadmap-title">03 <strong>Agent-ready coding prompts</strong></div><p>Self-contained instructions with context, acceptance criteria and verification.</p></div>
+                    <span className="roadmap-state-label">{(currentJourney?.taskCount ?? 0) > 0 ? "Ready" : "After roadmap"}</span><ChevronRight size={14} />
+                  </button>
                 </div>
               </section>
+              ) : null}
             </>
           ) : activeNav === "Projects" ? (
             <section className="panel">

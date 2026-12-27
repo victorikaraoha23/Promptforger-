@@ -31,17 +31,20 @@ Build better software with AI, one verified step at a time.
 
 ## 6. Core user journey
 
-1. User creates an account and project.
-2. User submits an idea and/or supporting sources.
-3. System extracts and organizes source content.
-4. AI produces a structured initial analysis and uncertainty list.
-5. User answers clarification questions.
-6. AI proposes requirements and architecture.
-7. User reviews and approves the architecture.
-8. AI generates phases, tasks, dependencies, and atomic prompts.
-9. User exports a prompt to a chosen coding tool.
-10. User records implementation status, test results, notes, and blockers.
-11. System identifies the next eligible task and maintains project context.
+PromptForge is one continuous project workflow, not a set of separate AI tools.
+
+1. User creates an account and starts a project.
+2. User describes the idea in plain language and optionally adds a README, GitHub URL, screenshots, or specification files.
+3. One continuous AI consultation interprets the brief, identifies uncertainty, asks only material clarification questions, and develops a product specification plus recommended technical direction.
+4. User reviews the proposal, edits or challenges it through the same conversation, and explicitly approves the blueprint.
+5. PromptForge generates the implementation package: phased roadmap, milestones, ordered tasks, dependencies, acceptance criteria, verification instructions, and atomic coding prompts.
+6. The approved project outputs are available as readable artifacts and portable build-document exports. The user can copy prompts individually or export the plan.
+7. User executes prompts in their chosen coding assistant and manages progress in one project workspace: next eligible tasks, in-progress work, blockers, notes, and verification evidence.
+8. After approval, the same consultation composer accepts change requests. PromptForge assesses impact against the approved blueprint and existing work; a proposal is reviewed and explicitly approved before any safe-to-change project artifacts are updated.
+9. User can export project context for a coding-agent handoff and return later without losing decisions, task history, or evidence.
+
+The workspace should make the next action obvious, keep one primary AI conversation per project, and hide internal planning mechanics unless the user needs them. Requirements and architecture are sections of the approved product direction, not separate AI chat experiences.
+
 
 ## 7. MVP functional requirements
 

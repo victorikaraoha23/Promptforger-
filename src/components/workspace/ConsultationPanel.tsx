@@ -43,9 +43,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
   const [archived, setArchived] = useState(false);
   const [hasImplementation, setHasImplementation] = useState(false);
   const [showProposal, setShowProposal] = useState(true);
-  const [changeRequest, setChangeRequest] = useState("");
   const [changeProposal, setChangeProposal] = useState<ChangeProposal | null>(null);
-  const [assessingChange, setAssessingChange] = useState(false);
   const [approvingChange, setApprovingChange] = useState(false);
   const latestTurn = turns[turns.length - 1];
   const proposal = latestTurn?.proposal;
@@ -111,45 +109,37 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
     event.preventDefault();
     const value = message.trim();
     if (!project || value.length < 2 || sending || archived || (stale && !freshStart)) return;
+    const isChangeRequest = hasImplementation && blueprints.length > 0;
     setSending(true);
     setMessage("");
     try {
-      const response = await fetch(`/api/projects/${project.id}/consultation`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: value }),
-      });
+      const response = await fetch(
+        isChangeRequest ? `/api/projects/${project.id}/change-impact` : `/api/projects/${project.id}/consultation`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(isChangeRequest ? { request: value } : { message: value }),
+        },
+      );
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? "The consultation could not continue.");
-      setTurns((current) => stale && freshStart ? [payload.turn] : [...current, payload.turn]);
-      setStale(false);
-      setFreshStart(false);
-      if (payload.sourceWarnings?.length) onNotify(`Some source material could not be read: ${payload.sourceWarnings.join("; ")}`);
-      setShowProposal(true);
-      onWorkspaceChanged?.();
+      if (!response.ok) throw new Error(payload.error ?? (isChangeRequest ? "The change could not be assessed." : "The consultation could not continue."));
+      if (isChangeRequest) {
+        setChangeProposal(payload.proposal);
+        onNotify("Impact assessment ready. Review the proposed changes before applying anything.");
+      } else {
+        setTurns((current) => stale && freshStart ? [payload.turn] : [...current, payload.turn]);
+        setStale(false);
+        setFreshStart(false);
+        if (payload.sourceWarnings?.length) onNotify(`Some source material could not be read: ${payload.sourceWarnings.join("; ")}`);
+        setShowProposal(true);
+        onWorkspaceChanged?.();
+      }
     } catch (error) {
       setMessage(value);
-      onNotify(error instanceof Error ? error.message : "The consultation could not continue.");
+      onNotify(error instanceof Error ? error.message : "Your request could not be processed.");
     } finally {
       setSending(false);
     }
-  }
-
-  async function assessChange(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const request = changeRequest.trim();
-    if (!project || request.length < 2 || assessingChange || archived) return;
-    setAssessingChange(true);
-    try {
-      const response = await fetch(`/api/projects/${project.id}/change-impact`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request }),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? "Change-impact assessment failed.");
-      setChangeProposal(payload.proposal);
-      setChangeRequest("");
-      onNotify("Change-impact plan created. No approved blueprint or implementation task was changed.");
-    } catch (error) {
-      onNotify(error instanceof Error ? error.message : "Change-impact assessment failed.");
-    } finally { setAssessingChange(false); }
   }
 
   async function approveChangeProposal() {
@@ -197,23 +187,39 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
           <div className="consultation-boundary"><ShieldCheck size={14} /> Nothing becomes an approved blueprint until you explicitly approve it.</div>
         </div>
 
-        {hasImplementation && blueprints.length ? <section className="consultation-change-impact">
-          <div className="consultation-proposal-head"><div><span className="consultation-kicker">AFTER APPROVAL</span><h3>Assess a project change</h3></div></div>
-          <p>Describe what you want to change. PromptForge will trace the impact across the approved direction and existing tasks. Completed work is protected; nothing is changed by this assessment.</p>
-          <form className="consultation-composer" onSubmit={assessChange}>
-            <label htmlFor="change-impact-request">What do you want to change?</label>
-            <textarea id="change-impact-request" value={changeRequest} onChange={(event) => setChangeRequest(event.target.value)} maxLength={6000} rows={3} placeholder="For example: Add team invitations and role-based access, but keep the existing onboarding flow…" disabled={assessingChange || archived} />
-            <div className="consultation-composer-footer"><small>{changeRequest.length.toLocaleString()} / 6,000</small><button type="submit" disabled={changeRequest.trim().length < 2 || assessingChange || archived}>{assessingChange ? <LoaderCircle size={15} className="spin" /> : <Sparkles size={15} />} <span>{assessingChange ? "Assessing…" : "Assess impact"}</span></button></div>
-          </form>
-          {changeProposal ? <div className="consultation-impact-plan">
-            <div className="consultation-message-meta"><strong>Latest impact plan · Blueprint v{changeProposal.source_blueprint_version}</strong><small>{changeProposal.status}</small></div>
-            <p>{changeProposal.impact_plan.summary}</p><p><strong>Recommendation:</strong> {changeProposal.impact_plan.recommendation}</p>
-            {changeProposal.impact_plan.items.map((item, index) => <div className="proposal-list-item" key={`${item.area}-${index}`}><div className="proposal-item-title"><strong>{item.area}: {item.change}</strong><small>{item.action}</small></div><p>{item.impact}</p>{item.affectedTaskKeys.length ? <small>Related tasks: {item.affectedTaskKeys.join(", ")}</small> : null}</div>)}
-            {changeProposal.impact_plan.preservedTaskKeys.length ? <p><strong>Preserved work:</strong> {changeProposal.impact_plan.preservedTaskKeys.join(", ")}</p> : null}
-            {changeProposal.impact_plan.risks.length ? <><strong>Risks to review</strong><ul>{changeProposal.impact_plan.risks.map((risk) => <li key={risk}>{risk}</li>)}</ul></> : null}
-            {changeProposal.status === "approved" ? <p className="consultation-approve-note">Approved as a new blueprint version. Previous task and requirement values are retained in revision history; completed and in-progress tasks were protected.</p> : <div className="consultation-change-approval"><p className="consultation-approve-note">Approval creates a new blueprint version, updates only assessed requirements and safe-to-change tasks, and preserves their previous values in history. Completed and in-progress work is never rewritten.</p><button type="button" onClick={approveChangeProposal} disabled={approvingChange || archived || changeProposal.source_blueprint_version !== blueprints[0]?.version}>{approvingChange ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}<span>{approvingChange ? "Applying approved change…" : "Approve & apply change"}</span></button></div>}
-          </div> : null}
-        </section> : null}
+        {hasImplementation && changeProposal ? (
+          <section className="consultation-change-impact">
+            <div className="consultation-proposal-head">
+              <div><span className="consultation-kicker">CHANGE REVIEW</span><h3>Impact assessment</h3></div>
+              <span className="status">{changeProposal.status === "approved" ? "Applied" : "Awaiting approval"}</span>
+            </div>
+            <div className="consultation-impact-plan">
+              <div className="consultation-message-meta"><strong>{changeProposal.request}</strong><small>Blueprint v{changeProposal.source_blueprint_version}</small></div>
+              <p>{changeProposal.impact_plan.summary}</p>
+              <p><strong>Recommendation:</strong> {changeProposal.impact_plan.recommendation}</p>
+              {changeProposal.impact_plan.items.map((item, index) => (
+                <div className="proposal-list-item" key={`${item.area}-${index}`}>
+                  <div className="proposal-item-title"><strong>{item.area}: {item.change}</strong><small>{item.action}</small></div>
+                  <p>{item.impact}</p>
+                  {item.affectedTaskKeys.length ? <small>Related tasks: {item.affectedTaskKeys.join(", ")}</small> : null}
+                </div>
+              ))}
+              {changeProposal.impact_plan.preservedTaskKeys.length ? <p><strong>Preserved work:</strong> {changeProposal.impact_plan.preservedTaskKeys.join(", ")}</p> : null}
+              {changeProposal.impact_plan.risks.length ? <><strong>Risks to review</strong><ul>{changeProposal.impact_plan.risks.map((risk) => <li key={risk}>{risk}</li>)}</ul></> : null}
+              {changeProposal.status === "approved" ? (
+                <p className="consultation-approve-note">Applied as a new blueprint version. Previous task and requirement values remain in revision history; completed and in-progress tasks were protected.</p>
+              ) : (
+                <div className="consultation-change-approval">
+                  <p className="consultation-approve-note">Nothing has changed yet. Approval creates a new blueprint version and updates only the assessed requirements and safe-to-change tasks.</p>
+                  <button type="button" onClick={approveChangeProposal} disabled={approvingChange || archived || changeProposal.source_blueprint_version !== blueprints[0]?.version}>
+                    {approvingChange ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
+                    <span>{approvingChange ? "Applying approved change…" : "Approve & apply change"}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        ) : null}
 
         <div className="consultation-thread" aria-live="polite">
           {loading ? <div className="consultation-loading"><LoaderCircle size={16} className="spin" /> Loading your consultation…</div> : null}
@@ -238,9 +244,9 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
         {stale && !freshStart ? <div className="consultation-warning"><strong>Project context changed.</strong><span>The brief or source material changed. Start a fresh consultation; the previous approved blueprint will remain in version history.</span><button type="button" onClick={() => { setFreshStart(true); setMessage("I’ve updated the project context. Reassess the existing approved direction against the current brief and recommend any changes."); }}>Start fresh consultation</button></div> : null}
         {archived ? <div className="consultation-warning"><strong>Project archived.</strong><span>Restore this project before continuing the consultation.</span></div> : null}
         <form className="consultation-composer" onSubmit={sendMessage}>
-          <label htmlFor="consultation-message">Continue the conversation</label>
-          <textarea id="consultation-message" value={message} onChange={(event) => setMessage(event.target.value)} maxLength={6000} rows={3} placeholder="Add context, ask why, disagree with a recommendation, or describe a change…" disabled={sending || archived || (stale && !freshStart)} />
-          <div className="consultation-composer-footer"><small>{message.length.toLocaleString()} / 6,000</small><button type="submit" disabled={message.trim().length < 2 || sending || archived || (stale && !freshStart)}>{sending ? <LoaderCircle size={15} className="spin" /> : <ArrowUp size={16} />} <span>{sending ? "Working…" : "Send"}</span></button></div>
+          <label htmlFor="consultation-message">{hasImplementation ? "Describe a project change" : "Continue the conversation"}</label>
+          <textarea id="consultation-message" value={message} onChange={(event) => setMessage(event.target.value)} maxLength={6000} rows={3} placeholder={hasImplementation ? "Describe what you want to change. I’ll assess the impact on the approved plan and existing tasks…" : "Add context, ask why, or challenge a recommendation…"} disabled={sending || archived || (stale && !freshStart)} />
+          <div className="consultation-composer-footer"><small>{message.length.toLocaleString()} / 6,000</small><button type="submit" disabled={message.trim().length < 2 || sending || archived || (stale && !freshStart)}>{sending ? <LoaderCircle size={15} className="spin" /> : <ArrowUp size={16} />} <span>{sending ? "Working…" : hasImplementation ? "Assess change" : "Send"}</span></button></div>
         </form>
       </section>
 
