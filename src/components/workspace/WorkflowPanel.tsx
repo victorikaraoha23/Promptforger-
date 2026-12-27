@@ -382,6 +382,7 @@ export function WorkflowPanel({
               <div className="workflow-actions">
                 <button className="secondary-btn" disabled={Boolean(busy)} onClick={importSuggestedRequirements}><Plus size={13} /> Add suggested requirements ({discovery.requirements.length})</button>
                 <button className="primary-btn" disabled={Boolean(busy) || discoveryApproved || discoveryStale} onClick={() => approveAnalysis("discovery")}>{busy === "approve-discovery" ? <LoaderCircle size={13} /> : <Check size={13} />} {discoveryApproved ? "Discovery approved" : discoveryStale ? "Regenerate discovery first" : "Save answers & approve"}</button>
+                {discoveryApproved ? <button className="primary-btn" onClick={() => onNavigate("Architecture")}><ArrowRight size={13} /> Next: Architecture</button> : null}
               </div>
             </article>
             <article className="workflow-paper">
