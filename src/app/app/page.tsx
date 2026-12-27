@@ -479,8 +479,8 @@ export default function WorkspacePage() {
       const remaining = projects.filter((project) => project.id !== deletedId && !project.archived_at);
       setProjects((current) => current.filter((project) => project.id !== deletedId));
       setActiveProject(remaining[0]?.id ?? ""); setActiveNav("Projects"); void refreshOverview();
-      setFailedUploadsByProject((current) => { const next = { ..
-… [27708 characters truncated] …
+      setFailedUploadsByProject((current) => Object.fromEntries(
+… [27731 characters truncated] …
 >
               </div>
 
