@@ -131,6 +131,8 @@ export default function WorkspacePage() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [activeProject, setActiveProject] = useState("");
+  const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+  const [projectPickerQuery, setProjectPickerQuery] = useState("");
   const [userEmail, setUserEmail] = useState("");
   const [dataLoading, setDataLoading] = useState(true);
   const [requirementsByProject, setRequirementsByProject] = useState<Record<string, Requirement[]>>({});
@@ -632,6 +634,9 @@ export default function WorkspacePage() {
   const currentJourney = currentProject ? journeyByProject[currentProject.id] : undefined;
   const normalizedCommandQuery = commandQuery.trim().toLowerCase();
   const matchingNavigation = navItems.filter((item) => item.label.toLowerCase().includes(normalizedCommandQuery));
+  const matchingPickerProjects = projects.filter((project) => !project.archived_at
+    && (project.name.toLowerCase().includes(projectPickerQuery.trim().toLowerCase())
+      || project.description.toLowerCase().includes(projectPickerQuery.trim().toLowerCase())));
   const matchingProjects = projects.filter((project) => !project.archived_at && project.name.toLowerCase().includes(normalizedCommandQuery));
 
   return (
@@ -686,6 +691,11 @@ export default function WorkspacePage() {
         <header className="topbar">
           <button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={17} /></button>
           <div className="breadcrumb"><span>Workspace</span><ChevronRight size={13} /><strong>{activeNav}</strong></div>
+          <button type="button" className="topbar-project-switcher" onClick={() => { setProjectPickerQuery(""); setProjectPickerOpen(true); }} aria-label="Switch project">
+            <FolderKanban size={15} />
+            <span>{currentProject?.name ?? "Select a project"}</span>
+            <ChevronDown size={13} />
+          </button>
           <div className="top-actions">
             <button className="search-trigger" onClick={() => setCommandPaletteOpen(true)}><Search size={14} /><span>Search projects and pages</span><span className="keycap">⌘ K</span></button>
             <button className="icon-action" aria-label="View project activity" title="View project activity" onClick={() => setActiveNav("Activity")}><Activity size={15} /></button>
@@ -708,7 +718,6 @@ export default function WorkspacePage() {
               projectName={currentProject.name}
               activeSection={activeNav}
               consultationStarted={Boolean(currentJourney?.consultationStarted)}
-              hasConsultation={Boolean(currentJourney?.hasConsultation)}
               hasApprovedDirection={Boolean(currentJourney?.hasApprovedDirection)}
               hasImplementationPlan={Boolean(stageStatus[`${currentProject.id}:roadmap`]) || (currentJourney?.taskCount ?? 0) > 0}
               taskCount={currentJourney?.taskCount ?? 0}
@@ -847,7 +856,7 @@ export default function WorkspacePage() {
               <div className="requirements-footnote"><ShieldCheck size={15} /><span>Requirements are stored in your private project database and remain available across sessions.</span></div>
             </section>
           ) : activeNav === "Consultation" ? (
-            <ConsultationPanel project={currentProject ?? null} onNotify={notify} onWorkspaceChanged={refreshOverview} onNavigate={setActiveNav} />
+            <ConsultationPanel key={currentProject?.id ?? "no-project"} project={currentProject ?? null} onNotify={notify} onWorkspaceChanged={refreshOverview} onNavigate={setActiveNav} />
           ) : activeNav === "Project detail" ? (
             <section className="project-detail">
               <div className="project-detail-top">
@@ -957,6 +966,35 @@ export default function WorkspacePage() {
             {!matchingNavigation.length && !matchingProjects.length ? <p className="command-empty">No matching projects or pages. Try a shorter search.</p> : null}
           </div>
           <div className="command-footer"><span>Navigate without leaving your keyboard</span><kbd>ESC</kbd><span>to close</span></div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={projectPickerOpen} onOpenChange={(open) => { setProjectPickerOpen(open); if (!open) setProjectPickerQuery(""); }}>
+        <DialogContent className="modal project-picker-dialog">
+          <DialogHeader>
+            <span className="eyebrow" style={{ margin: 0 }}>PROJECT WORKSPACE</span>
+            <DialogTitle>Choose a project</DialogTitle>
+            <DialogDescription>Each project has its own consultation, approved direction, implementation plan and atomic prompts.</DialogDescription>
+          </DialogHeader>
+          <div className="project-picker-search"><Search size={15} /><input autoFocus aria-label="Search projects" placeholder="Search your projects…" value={projectPickerQuery} onChange={(event) => setProjectPickerQuery(event.target.value)} /></div>
+          <div className="project-picker-list">
+            {matchingPickerProjects.map((project) => (
+              <button type="button" key={project.id} className={project.id === activeProject ? "is-selected" : ""} onClick={() => {
+                selectProject(project.id);
+                if (["Overview", "Projects", "Project detail"].includes(activeNav)) setActiveNav("Project detail");
+                setProjectPickerOpen(false);
+              }}>
+                <span className="project-picker-icon"><FolderKanban size={16} /></span>
+                <span className="project-picker-copy"><strong>{project.name}</strong><small>{project.description || "No project description yet."}</small><em>{project.phase || "Project discovery"} · {project.progress ?? 0}% complete</em></span>
+                {project.id === activeProject ? <Check size={16} className="project-picker-check" /> : <ChevronRight size={15} />}
+              </button>
+            ))}
+            {!matchingPickerProjects.length ? <p className="project-picker-empty">{projects.some((project) => !project.archived_at) ? "No projects match that search." : "You have not created a project yet."}</p> : null}
+          </div>
+          <div className="project-picker-footer">
+            <span>Switching projects keeps each project’s work separate.</span>
+            <button type="button" onClick={() => { setProjectPickerOpen(false); setModalOpen(true); }}><Plus size={14} /> New project</button>
+          </div>
         </DialogContent>
       </Dialog>
 

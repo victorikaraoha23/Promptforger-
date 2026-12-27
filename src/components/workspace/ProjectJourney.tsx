@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Circle, FileCode2, GitBranch, ListChecks, MessageSquareText, PencilLine, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Circle, FileCode2, GitBranch, ListChecks, MessageSquareText, PencilLine } from "lucide-react";
 
 type Stage = {
   key: string;
@@ -15,7 +15,6 @@ export function ProjectJourney({
   projectName,
   activeSection,
   consultationStarted,
-  hasConsultation,
   hasApprovedDirection,
   hasImplementationPlan,
   taskCount,
@@ -25,7 +24,6 @@ export function ProjectJourney({
   projectName: string;
   activeSection: string;
   consultationStarted: boolean;
-  hasConsultation: boolean;
   hasApprovedDirection: boolean;
   hasImplementationPlan: boolean;
   taskCount: number;
@@ -33,10 +31,9 @@ export function ProjectJourney({
   onNavigate: (section: string) => void;
 }) {
   const stages: Stage[] = [
-    { key: "consultation", label: "Consultation", detail: "Shape the idea", section: "Consultation", complete: hasConsultation, icon: MessageSquareText },
-    { key: "direction", label: "Product & technical report", detail: "Scope, architecture & stack", section: "Consultation", complete: hasApprovedDirection, icon: Sparkles },
-    { key: "plan", label: "Implementation plan", detail: "Phases, tasks & dependencies", section: hasImplementationPlan ? "Planning" : "Consultation", complete: hasImplementationPlan, icon: GitBranch },
-    { key: "prompts", label: "Atomic prompts", detail: "Review & copy one bounded task at a time", section: "Prompt Studio", complete: taskCount > 0, icon: FileCode2 },
+    { key: "consultation", label: "Engineering direction", detail: "Understand the idea and approve the design", section: "Consultation", complete: hasApprovedDirection, icon: MessageSquareText },
+    { key: "plan", label: "Implementation plan", detail: "Ordered phases, tasks and dependencies", section: "Planning", complete: hasImplementationPlan, icon: GitBranch },
+    { key: "prompts", label: "Atomic prompts", detail: "Self-contained prompts for every task", section: "Prompt Studio", complete: taskCount > 0, icon: FileCode2 },
     { key: "build", label: "Build & verify", detail: "Execute prompts and record evidence", section: "Tasks & Progress", complete: progress >= 100 && taskCount > 0, icon: ListChecks },
   ];
   const firstIncomplete = stages.findIndex((stage) => !stage.complete);
@@ -64,9 +61,9 @@ export function ProjectJourney({
         {stages.map((stage, index) => {
           const Icon = stage.icon;
           const isCurrent = index === currentIndex;
-          const consultationStageKey = hasConsultation || hasApprovedDirection ? "direction" : "consultation";
-          const isViewing = activeSection === stage.section && (activeSection !== "Consultation" || stage.key === consultationStageKey);
-          const inProgress = (stage.key === "consultation" && consultationStarted && !hasConsultation)
+          const isViewing = activeSection === stage.section;
+          const inProgress = (stage.key === "consultation" && consultationStarted && !hasApprovedDirection)
+            || (stage.key === "plan" && hasApprovedDirection && !hasImplementationPlan)
             || (stage.key === "prompts" && hasImplementationPlan && taskCount === 0)
             || (stage.key === "build" && taskCount > 0 && progress < 100);
           const state = stage.complete ? "complete" : isCurrent ? "current" : "upcoming";
@@ -74,8 +71,9 @@ export function ProjectJourney({
             <button
               type="button"
               key={stage.key}
-              className={`project-journey-step is-${state}${isViewing ? " is-viewing" : ""}${inProgress ? " is-progress" : ""}`}
+              className={`project-journey-step is-${state}${isViewing ? " is-viewing" : ""}${inProgress ? " is-progress" : ""}${index > currentIndex ? " is-locked" : ""}`}
               onClick={() => onNavigate(stage.section)}
+              disabled={index > currentIndex}
               aria-current={isViewing ? "step" : undefined}
               aria-label={`${stage.label}: ${stage.complete ? "completed" : inProgress ? "in progress" : isCurrent ? "next step" : "upcoming"}`}
             >

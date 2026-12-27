@@ -38,7 +38,6 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [approving, setApproving] = useState(false);
-  const [buildingPackage, setBuildingPackage] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [freshStart, setFreshStart] = useState(false);
   const [archived, setArchived] = useState(false);
@@ -50,7 +49,10 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
   const [approvingChange, setApprovingChange] = useState(false);
   const latestTurn = turns[turns.length - 1];
   const proposal = latestTurn?.proposal;
-  const latestTurnApproved = Boolean(latestTurn && blueprints.some((blueprint) => blueprint.consultation_turn_id === latestTurn.id));
+  const approvedBlueprintForLatestTurn = latestTurn
+    ? blueprints.find((blueprint) => blueprint.consultation_turn_id === latestTurn.id)
+    : undefined;
+  const latestTurnApproved = Boolean(approvedBlueprintForLatestTurn);
 
   const load = useCallback(async () => {
     if (!project) return;
@@ -165,24 +167,6 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
     } finally { setApprovingChange(false); }
   }
 
-  async function generateBuildPackage(blueprint: Blueprint) {
-    if (!project || buildingPackage || blueprint.package_generated) return;
-    setBuildingPackage(blueprint.id);
-    try {
-      const response = await fetch(`/api/projects/${project.id}/blueprints/${blueprint.id}/build-package`, { method: "POST" });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? "Build package generation failed.");
-      onNotify(`Implementation plan generated from blueprint v${blueprint.version}: ${payload.package.task_count} actionable tasks.`);
-      await refresh();
-      onWorkspaceChanged?.();
-      onNavigate("Planning");
-    } catch (error) {
-      onNotify(error instanceof Error ? error.message : "Build package generation failed.");
-    } finally {
-      setBuildingPackage(null);
-    }
-  }
-
   async function approveProposal() {
     if (!project || !latestTurn || latestTurn.status !== "ready_for_review" || approving || stale) return;
     setApproving(true);
@@ -193,6 +177,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
       onNotify(`Blueprint v${payload.blueprint.version} approved and saved to project history.`);
       await refresh();
       onWorkspaceChanged?.();
+      onNavigate("Planning");
     } catch (error) {
       onNotify(error instanceof Error ? error.message : "Blueprint approval failed.");
     } finally {
@@ -299,21 +284,12 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
               </section> : null}
             </div> : null}
             <button type="button" className="consultation-approve" onClick={approveProposal} disabled={latestTurn.status !== "ready_for_review" || latestTurnApproved || approving || stale || archived || loading}>
-              {approving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {approving ? "Approving…" : latestTurnApproved ? "Direction approved" : "Approve this direction"}
+              {approving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {approving ? "Saving direction…" : latestTurnApproved ? "Direction approved" : "Approve & continue"}
             </button>
             <p className="consultation-approve-note">{latestTurnApproved ? "This proposal is already saved in your approved blueprint history." : "Approval saves an immutable, versioned blueprint. You can continue refining the project later and approve a new version."}</p>
-            {latestTurnApproved && !hasImplementation && blueprints[0]?.consultation_turn_id === latestTurn?.id && !blueprints[0]?.package_generated ? (
-              <div className="consultation-next-step">
-                <div><strong>Your direction is approved.</strong><span>Next, turn it into an implementation plan with ordered tasks and atomic coding prompts.</span></div>
-                <button type="button" onClick={() => void generateBuildPackage(blueprints[0])} disabled={Boolean(buildingPackage) || stale || archived}>
-                  {buildingPackage === blueprints[0].id ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
-                  <span>{buildingPackage === blueprints[0].id ? "Creating implementation plan…" : "Next: Create implementation plan"}</span>
-                </button>
-              </div>
-            ) : null}
           </>
         )}
-        {blueprints.length ? <div className="consultation-history"><h4><Clock3 size={13} /> Approved blueprint history</h4>{blueprints.map((item) => <div key={item.id} className="consultation-blueprint-entry"><strong>Blueprint v{item.version}</strong><small>{new Date(item.approved_at).toLocaleDateString()}</small>{item.package_generated ? <span className="consultation-package-status">Implementation plan ready</span> : hasImplementation ? <span className="consultation-package-status">Change-impact review required</span> : <button type="button" onClick={() => generateBuildPackage(item)} disabled={Boolean(buildingPackage) || stale || archived || item.id !== blueprints[0]?.id}>{buildingPackage === item.id ? <LoaderCircle size={13} className="spin" /> : <Sparkles size={13} />} Generate implementation plan</button>}</div>)}</div> : null}
+        {blueprints.length ? <div className="consultation-history"><h4><Clock3 size={13} /> Approved blueprint history</h4>{blueprints.map((item) => <div key={item.id} className="consultation-blueprint-entry"><strong>Blueprint v{item.version}</strong><small>{new Date(item.approved_at).toLocaleDateString()}</small>{item.package_generated || hasImplementation ? <span className="consultation-package-status">Implementation plan available</span> : <button type="button" onClick={() => onNavigate("Planning")} disabled={stale || archived || item.id !== blueprints[0]?.id}>Open implementation plan <ArrowUp size={12} /></button>}</div>)}</div> : null}
       </aside>
     </div>
   );

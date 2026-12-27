@@ -7,8 +7,9 @@ import { buildProjectPlanMarkdown } from "@/lib/exports/markdown";
 import { buildProjectResumeMarkdown } from "@/lib/exports/resume";
 
 type Project = { id: string; name: string; description: string; source?: string; phase?: string; progress?: number; context_version?: number };
+type Blueprint = { id: string; version: number; context_version: number; content: Record<string, unknown>; approved_at: string | null };
 type Analysis = {
-  id: string; kind: "discovery" | "architecture" | "roadmap"; version: number; source_version: number | null; context_version: number;
+  id: string; kind: "discovery" | "architecture" | "roadmap"; version: number; source_version: number | null; source_blueprint_id?: string | null; context_version: number;
   content: Record<string, unknown>; answers: Record<string, string>; approved_at: string | null;
   created_at: string;
 };
@@ -69,6 +70,7 @@ export function WorkflowPanel({
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [analyses, setAnalyses] = useState<Record<string, Analysis>>({});
+  const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [dependencies, setDependencies] = useState<Array<{ task_id: string; depends_on_task_id: string }>>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
@@ -85,8 +87,10 @@ export function WorkflowPanel({
   const [expandedTask, setExpandedTask] = useState<string | null>(null);
 
   const fetchProjectData = useCallback(async (projectId: string) => {
-    const [analysisResult, taskResult, activityResult, requirementResult, archiveResult] = await Promise.all([
-      supabase.from("project_analyses").select("id, kind, version, source_version, context_version, content, answers, approved_at, created_at")
+    const [analysisResult, blueprintResult, taskResult, activityResult, requirementResult, archiveResult] = await Promise.all([
+      supabase.from("project_analyses").select("id, kind, version, source_version, source_blueprint_id, context_version, content, answers, approved_at, created_at")
+        .eq("project_id", projectId).order("version", { ascending: false }),
+      supabase.from("project_blueprints").select("id, version, context_version, content, approved_at")
         .eq("project_id", projectId).order("version", { ascending: false }),
       supabase.from("project_tasks").select("*").eq("project_id", projectId).order("position"),
       supabase.from("project_activity").select("id, event_type, summary, created_at")
@@ -101,11 +105,12 @@ export function WorkflowPanel({
         .in("task_id", taskResult.data.map((task) => task.id));
       dependencyRows = data ?? [];
     }
-    return { analysisResult, taskResult, activityResult, requirementResult, archiveResult, dependencyRows };
+    return { analysisResult, blueprintResult, taskResult, activityResult, requirementResult, archiveResult, dependencyRows };
   }, [supabase]);
 
   const applyProjectData = useCallback((data: Awaited<ReturnType<typeof fetchProjectData>>, projectId: string) => {
     if (data.analysisResult.error) onNotify("Planning records could not be loaded. Apply the latest database migration.");
+    if (data.blueprintResult.error) onNotify("Approved engineering direction could not be loaded.");
     if (data.taskResult.error) onNotify("Project tasks could not be loaded. Apply the latest database migration.");
     if (data.activityResult.error) onNotify("Project activity could not be loaded. Apply the latest database migration.");
     if (data.archiveResult.error) onNotify("Roadmap history could not be loaded. Apply the latest database migration.");
@@ -113,6 +118,7 @@ export function WorkflowPanel({
     for (const row of (data.analysisResult.data ?? []) as Analysis[]) if (!latest[row.kind]) latest[row.kind] = row;
     const loadedTasks = (data.taskResult.data ?? []) as Task[];
     setAnalyses(latest);
+    setBlueprints((data.blueprintResult.data ?? []) as Blueprint[]);
     setTasks(loadedTasks);
     setActivity((data.activityResult.data ?? []) as ActivityItem[]);
     setRoadmapArchives((data.archiveResult.data ?? []) as RoadmapArchive[]);
@@ -165,6 +171,22 @@ export function WorkflowPanel({
     return map;
   }, [dependencies]);
   const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
+
+  async function generateBuildPackage() {
+    if (!project || busy || !blueprints[0] || blueprints[0].context_version !== currentContextVersion || !blueprints[0].approved_at) return;
+    setBusy("build-package");
+    try {
+      const response = await fetch(`/api/projects/${project.id}/blueprints/${blueprints[0].id}/build-package`, { method: "POST" });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "The implementation plan could not be generated.");
+      onNotify(`Implementation plan generated: ${payload.package.task_count} ordered tasks with atomic coding prompts.`);
+      await refresh();
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : "The implementation plan could not be generated.");
+    } finally {
+      setBusy("");
+    }
+  }
 
   async function generate(stage: "discovery" | "architecture" | "roadmap") {
     if (!project || busy) return;
@@ -427,27 +449,8 @@ export function WorkflowPanel({
     );
   }
 
-  if (section === "Planning") {
-    const hasRoadmap = Boolean(analyses.roadmap && !roadmapStale);
-    return (
-      <section className="workflow-section">
-        {(discoveryStale || architectureStale || roadmapStale) ? <div className="workflow-gate"><LockKeyhole size={14} /><span>Project inputs have changed. This roadmap cannot be treated as current until its upstream planning is regenerated.</span></div> : null}
-        <div className="workflow-heading">
-          <div><span className="detail-kicker">IMPLEMENTATION PLAN / SEQUENCING</span><h2>Turn the approved design into buildable work.</h2><p>Each task includes acceptance criteria, verification instructions, dependencies and a self-contained coding prompt.</p></div>
-          <div className="project-detail-actions">
-            {tasks.length > 0 ? <button className="secondary-btn" disabled={Boolean(busy)} onClick={() => setResetConfirmOpen((open) => !open)}><RefreshCw size={13} /> Reset roadmap</button> : null}
-            <button className="primary-btn" disabled={Boolean(busy) || !discoveryApproved || !architectureApproved || hasRoadmap} onClick={() => generate("roadmap")}>{busy === "roadmap" ? <LoaderCircle size={14} className="spin" /> : <GitBranch size={14} />} {hasRoadmap ? "Roadmap generated" : "Generate roadmap"}</button>
-          </div>
-        </div>
-        {!discoveryApproved ? <GateNotice text="Approve the latest discovery before generating the roadmap." onClick={() => onNavigate("Requirements")} /> : !architectureApproved ? <GateNotice text="Approve an architecture proposal generated from the latest discovery." onClick={() => onNavigate("Architecture")} /> : null}
-        {resetConfirmOpen ? <div className="workflow-gate workflow-reset-confirm"><div><strong>Archive this roadmap and start again?</strong><p>This preserves every task, dependency, coding prompt, completion status, note and evidence record. Active tasks are cleared so you can revise requirements and regenerate the plan. The previous plan will remain available below.</p></div><div className="workflow-actions"><button className="secondary-btn" disabled={Boolean(busy)} onClick={() => setResetConfirmOpen(false)}>Keep current roadmap</button><button className="primary-btn" disabled={Boolean(busy)} onClick={() => void resetRoadmap()}>{busy === "reset-roadmap" ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />} Archive & reset</button></div></div> : null}
-        {roadmap && !roadmapStale ? <article className="workflow-paper">
-          <div className="workflow-paper-top"><span>ROADMAP / V{analyses.roadmap.version}</span><span>{tasks.length} TASKS SAVED</span></div>
-          <div className="workflow-phase-list">{roadmap.phases.map((phase, index) => <div className="workflow-phase" key={phase.key}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{phase.title}</strong><p>{phase.objective}</p><small>{tasks.filter((task) => task.phase === phase.title).length} tasks</small></div></div>)}</div>
-          {roadmap.qualityReport?.issueCount ? <div className="workflow-gate"><div><strong>{roadmap.qualityReport.issueCount} roadmap quality warning(s)</strong><ul>{roadmap.qualityReport.issues.map((issue, index) => <li key={`${issue.taskKey}-${issue.code}-${index}`}><b>{issue.taskKey}:</b> {issue.message}</li>)}</ul><small>These checks are deterministic heuristics, not proof that the plan is correct. Review the flagged tasks before copying their prompts.</small></div></div> : null}
-          <div className="workflow-actions"><span className="workflow-muted">Your roadmap is saved. Track tasks and progress in the next section.</span><button className="primary-btn" onClick={() => onNavigate("Tasks & Progress")}>Open task board <ArrowRight size={13} /></button></div>
-        </article> : architectureApproved && !roadmapStale ? <EmptyStage title="No implementation roadmap yet" body="Generate the first ordered set of phases and coding tasks from your approved architecture." /> : null}
-        {roadmapArchives.length ? <article className="workflow-paper">
+  const roadmapHistory = roadmapArchives.length ? (
+    <article className="workflow-paper">
           <div className="workflow-paper-top"><span>ROADMAP HISTORY</span><span>{roadmapArchives.length} ARCHIVED</span></div>
           <p className="workflow-muted">Previous plans are read-only. Their prompts, task progress and implementation evidence remain available for reference.</p>
           {roadmapArchives.map((archive) => {
@@ -470,7 +473,72 @@ export function WorkflowPanel({
               </>}
             </details>;
           })}
-        </article> : null}
+    </article>
+  ) : null;
+
+  if (section === "Planning") {
+    const hasRoadmap = Boolean(analyses.roadmap && !roadmapStale);
+    const currentBlueprint = blueprints.find((item) => item.context_version === currentContextVersion && Boolean(item.approved_at));
+    const planBlueprintMismatch = Boolean(currentBlueprint && activeTasks.length > 0 && analyses.roadmap?.source_blueprint_id !== currentBlueprint.id);
+    const hasLegacyPlanning = Boolean(analyses.discovery || analyses.architecture || analyses.roadmap);
+    if (!currentBlueprint && (blueprints.length > 0 || !hasLegacyPlanning)) {
+      return (
+        <section className="workflow-section">
+          <div className="workflow-heading"><div><span className="detail-kicker">IMPLEMENTATION PLAN / NEXT STAGE</span><h2>Approve the engineering direction first.</h2><p>The implementation plan must be generated from the approved consultation for this project, so its tasks and coding prompts stay consistent with the agreed product and architecture.</p></div></div>
+          <GateNotice text={blueprints.length ? "The saved direction is out of date with the current project brief. Revisit Consultation and approve the updated direction before planning." : "Complete the engineering consultation and approve the proposal to unlock the implementation plan for this project."} onClick={() => onNavigate("Consultation")} />
+          {roadmapHistory}
+        </section>
+      );
+    }
+    if (planBlueprintMismatch) {
+      return (
+        <section className="workflow-section">
+          <div className="workflow-heading"><div><span className="detail-kicker">IMPLEMENTATION PLAN / CHANGE REVIEW</span><h2>The approved direction has changed.</h2><p>The saved implementation tasks were generated from a different blueprint. PromptForge will not present those prompts as current or silently reuse them.</p></div></div>
+          <GateNotice text="Open Consultation and assess the approved change. Existing tasks and completed work remain preserved until the change-impact workflow updates the implementation package." onClick={() => onNavigate("Consultation")} />
+          {roadmapHistory}
+        </section>
+      );
+    }
+    if (currentBlueprint && activeTasks.length === 0) {
+      const proposal = currentBlueprint.content as { productSummary?: string; architecture?: { style?: string; stack?: Array<{ layer: string; choice: string; reason: string }> }; coreCapabilities?: Array<{ name: string; outcome: string }> };
+      return (
+        <section className="workflow-section">
+          <div className="workflow-heading">
+            <div><span className="detail-kicker">IMPLEMENTATION PLAN / PROJECT BUILD</span><h2>Turn the approved direction into buildable work.</h2><p>PromptForge will create ordered phases, dependency-aware tasks, acceptance criteria, verification steps and atomic coding prompts from the approved engineering direction for this project.</p></div>
+            <button className="primary-btn" disabled={Boolean(busy)} onClick={() => void generateBuildPackage()}>{busy === "build-package" ? <LoaderCircle size={14} className="spin" /> : <GitBranch size={14} />} {busy === "build-package" ? "Building the plan…" : "Generate implementation plan"}</button>
+          </div>
+          <article className="workflow-paper">
+            <div className="workflow-paper-top"><span>APPROVED DIRECTION / BLUEPRINT V{currentBlueprint.version}</span><span className="workflow-approved">APPROVED</span></div>
+            <p className="workflow-summary">{proposal.productSummary || "Approved project direction."}</p>
+            {proposal.architecture?.style ? <div className="workflow-subheading"><h3>Architecture baseline</h3><span>{proposal.architecture.style}</span></div> : null}
+            {proposal.architecture?.stack?.length ? <div className="workflow-stack">{proposal.architecture.stack.map((item) => <div key={item.layer}><span>{item.layer}</span><strong>{item.choice}</strong><p>{item.reason}</p></div>)}</div> : null}
+            {proposal.coreCapabilities?.length ? <div className="workflow-subheading"><h3>Included capabilities</h3><span>{proposal.coreCapabilities.length} requirements</span></div> : null}
+            {proposal.coreCapabilities?.map((item) => <div className="workflow-list-item" key={item.name}><strong>{item.name}</strong><p>{item.outcome}</p></div>)}
+          </article>
+          <div className="workflow-footnote"><ShieldCheck size={14} /><span>The approved direction remains unchanged. Generating the plan creates a new implementation package for this project.</span></div>
+        </section>
+      );
+    }
+    return (
+      <section className="workflow-section">
+        {(discoveryStale || architectureStale || roadmapStale) ? <div className="workflow-gate"><LockKeyhole size={14} /><span>Project inputs have changed. This roadmap cannot be treated as current until its upstream planning is regenerated.</span></div> : null}
+        <div className="workflow-heading">
+          <div><span className="detail-kicker">IMPLEMENTATION PLAN / SEQUENCING</span><h2>Turn the approved design into buildable work.</h2><p>Each task includes acceptance criteria, verification instructions, dependencies and a self-contained coding prompt.</p></div>
+          {!currentBlueprint ? <div className="project-detail-actions">
+            {tasks.length > 0 ? <button className="secondary-btn" disabled={Boolean(busy)} onClick={() => setResetConfirmOpen((open) => !open)}><RefreshCw size={13} /> Reset roadmap</button> : null}
+            <button className="primary-btn" disabled={Boolean(busy) || !discoveryApproved || !architectureApproved || hasRoadmap} onClick={() => generate("roadmap")}>{busy === "roadmap" ? <LoaderCircle size={14} className="spin" /> : <GitBranch size={14} />} {hasRoadmap ? "Roadmap generated" : "Generate roadmap"}</button>
+          </div> : null}
+        </div>
+        {currentBlueprint && activeTasks.length > 0 && !planBlueprintMismatch ? <div className="workflow-next-stage"><div><strong>Implementation plan ready.</strong><span>{activeTasks.length} ordered tasks and their atomic prompts are saved to this project.</span></div><button type="button" onClick={() => onNavigate("Prompt Studio")}>Next: Review atomic prompts <ArrowRight size={13} /></button></div> : null}
+        {!currentBlueprint && !discoveryApproved ? <GateNotice text="Approve the latest discovery before generating the roadmap." onClick={() => onNavigate("Requirements")} /> : !currentBlueprint && !architectureApproved ? <GateNotice text="Approve an architecture proposal generated from the latest discovery." onClick={() => onNavigate("Architecture")} /> : null}
+        {resetConfirmOpen ? <div className="workflow-gate workflow-reset-confirm"><div><strong>Archive this roadmap and start again?</strong><p>This preserves every task, dependency, coding prompt, completion status, note and evidence record. Active tasks are cleared so you can revise requirements and regenerate the plan. The previous plan will remain available below.</p></div><div className="workflow-actions"><button className="secondary-btn" disabled={Boolean(busy)} onClick={() => setResetConfirmOpen(false)}>Keep current roadmap</button><button className="primary-btn" disabled={Boolean(busy)} onClick={() => void resetRoadmap()}>{busy === "reset-roadmap" ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />} Archive & reset</button></div></div> : null}
+        {roadmap && !roadmapStale ? <article className="workflow-paper">
+          <div className="workflow-paper-top"><span>ROADMAP / V{analyses.roadmap.version}</span><span>{tasks.length} TASKS SAVED</span></div>
+          <div className="workflow-phase-list">{roadmap.phases.map((phase, index) => <div className="workflow-phase" key={phase.key}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{phase.title}</strong><p>{phase.objective}</p><small>{tasks.filter((task) => task.phase === phase.title).length} tasks</small></div></div>)}</div>
+          {roadmap.qualityReport?.issueCount ? <div className="workflow-gate"><div><strong>{roadmap.qualityReport.issueCount} roadmap quality warning(s)</strong><ul>{roadmap.qualityReport.issues.map((issue, index) => <li key={`${issue.taskKey}-${issue.code}-${index}`}><b>{issue.taskKey}:</b> {issue.message}</li>)}</ul><small>These checks are deterministic heuristics, not proof that the plan is correct. Review the flagged tasks before copying their prompts.</small></div></div> : null}
+          <div className="workflow-actions"><span className="workflow-muted">Your roadmap is saved. Track tasks and progress in the next section.</span><button className="primary-btn" onClick={() => onNavigate("Tasks & Progress")}>Open task board <ArrowRight size={13} /></button></div>
+        </article> : architectureApproved && !roadmapStale ? <EmptyStage title="No implementation roadmap yet" body="Generate the first ordered set of phases and coding tasks from your approved architecture." /> : null}
+        {roadmapHistory}
       </section>
     );
   }
@@ -508,10 +576,16 @@ export function WorkflowPanel({
   }
 
   if (section === "Prompt Studio") {
+    const currentBlueprint = blueprints.find((item) => item.context_version === currentContextVersion && Boolean(item.approved_at));
+    const promptsOutOfDate = Boolean(currentBlueprint && activeTasks.length > 0 && analyses.roadmap?.source_blueprint_id !== currentBlueprint.id);
+    if (promptsOutOfDate) return <section className="workflow-section"><div className="workflow-heading"><div><span className="detail-kicker">PROMPT STUDIO / CHANGE REVIEW</span><h2>These prompts need a change review.</h2><p>The latest approved engineering direction does not match the blueprint used to generate these prompts.</p></div></div><GateNotice text="Review the change in Consultation before using the saved prompts. Previous work remains preserved." onClick={() => onNavigate("Consultation")} /></section>;
     return (
       <section className="workflow-section">
         <div className="workflow-heading"><div><span className="detail-kicker">PROMPT STUDIO / CODING HANDOFF</span><h2>One focused instruction at a time.</h2><p>Copy a task prompt into Cursor, Claude Code, Copilot or another coding assistant. Every prompt is generated from your approved plan.</p></div><div className="project-detail-actions"><span className="workflow-count">{activeTasks.filter((task) => task.prompt).length} prompts</span><button className="secondary-btn" onClick={() => void copyProjectHandoff()}><Clipboard size={13} /> Copy handoff</button><button className="secondary-btn" disabled={!activeTasks.length} onClick={downloadImplementationPlan}><Download size={13} /> Export build plan</button></div></div>
-        {activeTasks.filter((task) => task.prompt).length ? <div className="workflow-prompt-list">{activeTasks.filter((task) => task.prompt).map((task, index) => <article className="workflow-prompt" key={task.id}><div className="workflow-paper-top"><span>PROMPT / {String(index + 1).padStart(2, "0")}</span><span>{task.phase}</span></div><h3>{task.title}</h3><p>{task.description}</p><pre>{task.prompt}</pre><div className="workflow-actions"><span className="workflow-muted">{task.status.replaceAll("_", " ")}</span><button className="primary-btn" onClick={() => copyPrompt(task.prompt)}><Clipboard size={13} /> Copy prompt</button></div></article>)}</div> : <EmptyStage title="No coding prompts yet" body="Generate the roadmap to create prompts with context, constraints and verification criteria." actionLabel="Open planning" onAction={() => onNavigate("Planning")} />}
+        {activeTasks.filter((task) => task.prompt).length ? <>
+          <div className="workflow-prompt-list">{activeTasks.filter((task) => task.prompt).map((task, index) => <article className="workflow-prompt" key={task.id}><div className="workflow-paper-top"><span>PROMPT / {String(index + 1).padStart(2, "0")}</span><span>{task.phase}</span></div><h3>{task.title}</h3><p>{task.description}</p><pre>{task.prompt}</pre><div className="workflow-actions"><span className="workflow-muted">{task.status.replaceAll("_", " ")}</span><button className="primary-btn" onClick={() => copyPrompt(task.prompt)}><Clipboard size={13} /> Copy prompt</button></div></article>)}</div>
+          <div className="workflow-next-stage"><div><strong>All atomic prompts are ready.</strong><span>Work through each prompt in your coding assistant, then record implementation status and verification evidence.</span></div><button type="button" onClick={() => onNavigate("Tasks & Progress")}>Next: Build & verify <ArrowRight size={13} /></button></div>
+        </> : <EmptyStage title="No coding prompts yet" body="Generate the implementation plan to create prompts with context, constraints and verification criteria." actionLabel="Open implementation plan" onAction={() => onNavigate("Planning")} />}
       </section>
     );
   }
