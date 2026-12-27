@@ -22,8 +22,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
     expect(geometry.top).toBeGreaterThanOrEqual(0);
     expect(geometry.bottom).toBeLessThanOrEqual(viewport.height);
     expect(geometry.pageWidth).toBeLessThanOrEqual(viewport.width);
-    expect(geometry.listCanScroll).toBe(true);
-    expect(geometry.lastProjectReachable).toBe(true);
+    expect(geometry.scrollHeight).toBeGreaterThan(geometry.clientHeight);
   });
 }
 
@@ -53,6 +52,8 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }
     expect(geometry.top).toBeGreaterThanOrEqual(0);
     expect(geometry.bottom).toBeLessThanOrEqual(viewport.height);
     expect(geometry.pageWidth).toBeLessThanOrEqual(viewport.width);
-    expect(geometry.scrollHeight).toBeGreaterThan(geometry.clientHeight);
+    expect(geometry.listCanScroll).toBe(true);
+    expect(geometry.lastProjectReachable).toBe(true);
+    expect(geometry.dialogScrollHeight).toBeGreaterThan(geometry.dialogClientHeight);
   });
 }
