@@ -7,6 +7,7 @@ import { buildProjectPlanMarkdown } from "@/lib/exports/markdown";
 import { buildProjectResumeMarkdown } from "@/lib/exports/resume";
 
 type Project = { id: string; name: string; description: string; source?: string; phase?: string; progress?: number; context_version?: number };
+type Blueprint = { id: string; version: number; context_version: number; content: Record<string, unknown>; approved_at: string | null };
 type Analysis = {
   id: string; kind: "discovery" | "architecture" | "roadmap"; version: number; source_version: number | null; context_version: number;
   content: Record<string, unknown>; answers: Record<string, string>; approved_at: string | null;
@@ -69,6 +70,7 @@ export function WorkflowPanel({
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [analyses, setAnalyses] = useState<Record<string, Analysis>>({});
+  const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [dependencies, setDependencies] = useState<Array<{ task_id: string; depends_on_task_id: string }>>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
@@ -85,8 +87,10 @@ export function WorkflowPanel({
   const [expandedTask, setExpandedTask] = useState<string | null>(null);
 
   const fetchProjectData = useCallback(async (projectId: string) => {
-    const [analysisResult, taskResult, activityResult, requirementResult, archiveResult] = await Promise.all([
+    const [analysisResult, blueprintResult, taskResult, activityResult, requirementResult, archiveResult] = await Promise.all([
       supabase.from("project_analyses").select("id, kind, version, source_version, context_version, content, answers, approved_at, created_at")
+        .eq("project_id", projectId).order("version", { ascending: false }),
+      supabase.from("project_blueprints").select("id, version, context_version, content, approved_at")
         .eq("project_id", projectId).order("version", { ascending: false }),
       supabase.from("project_tasks").select("*").eq("project_id", projectId).order("position"),
       supabase.from("project_activity").select("id, event_type, summary, created_at")
@@ -101,11 +105,12 @@ export function WorkflowPanel({
         .in("task_id", taskResult.data.map((task) => task.id));
       dependencyRows = data ?? [];
     }
-    return { analysisResult, taskResult, activityResult, requirementResult, archiveResult, dependencyRows };
+    return { analysisResult, blueprintResult, taskResult, activityResult, requirementResult, archiveResult, dependencyRows };
   }, [supabase]);
 
   const applyProjectData = useCallback((data: Awaited<ReturnType<typeof fetchProjectData>>, projectId: string) => {
     if (data.analysisResult.error) onNotify("Planning records could not be loaded. Apply the latest database migration.");
+    if (data.blueprintResult.error) onNotify("Approved engineering direction could not be loaded.");
     if (data.taskResult.error) onNotify("Project tasks could not be loaded. Apply the latest database migration.");
     if (data.activityResult.error) onNotify("Project activity could not be loaded. Apply the latest database migration.");
     if (data.archiveResult.error) onNotify("Roadmap history could not be loaded. Apply the latest database migration.");
@@ -113,6 +118,7 @@ export function WorkflowPanel({
     for (const row of (data.analysisResult.data ?? []) as Analysis[]) if (!latest[row.kind]) latest[row.kind] = row;
     const loadedTasks = (data.taskResult.data ?? []) as Task[];
     setAnalyses(latest);
+    setBlueprints((data.blueprintResult.data ?? []) as Blueprint[]);
     setTasks(loadedTasks);
     setActivity((data.activityResult.data ?? []) as ActivityItem[]);
     setRoadmapArchives((data.archiveResult.data ?? []) as RoadmapArchive[]);
@@ -165,6 +171,22 @@ export function WorkflowPanel({
     return map;
   }, [dependencies]);
   const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
+
+  async function generateBuildPackage() {
+    if (!project || busy || !blueprints[0] || blueprints[0].context_version !== currentContextVersion || !blueprints[0].approved_at) return;
+    setBusy("build-package");
+    try {
+      const response = await fetch(`/api/projects/${project.id}/blueprints/${blueprints[0].id}/build-package`, { method: "POST" });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "The implementation plan could not be generated.");
+      onNotify(`Implementation plan generated: ${payload.package.task_count} ordered tasks with atomic coding prompts.`);
+      await refresh();
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : "The implementation plan could not be generated.");
+    } finally {
+      setBusy("");
+    }
+  }
 
   async function generate(stage: "discovery" | "architecture" | "roadmap") {
     if (!project || busy) return;
@@ -429,6 +451,27 @@ export function WorkflowPanel({
 
   if (section === "Planning") {
     const hasRoadmap = Boolean(analyses.roadmap && !roadmapStale);
+    const currentBlueprint = blueprints.find((item) => item.context_version === currentContextVersion && Boolean(item.approved_at));
+    if (currentBlueprint && activeTasks.length === 0) {
+      const proposal = currentBlueprint.content as { productSummary?: string; architecture?: { style?: string; stack?: Array<{ layer: string; choice: string; reason: string }> }; coreCapabilities?: Array<{ name: string; outcome: string }> };
+      return (
+        <section className="workflow-section">
+          <div className="workflow-heading">
+            <div><span className="detail-kicker">IMPLEMENTATION PLAN / PROJECT BUILD</span><h2>Turn the approved direction into buildable work.</h2><p>PromptForge will create ordered phases, dependency-aware tasks, acceptance criteria, verification steps and atomic coding prompts from this project's approved engineering direction.</p></div>
+            <button className="primary-btn" disabled={Boolean(busy)} onClick={() => void generateBuildPackage()}>{busy === "build-package" ? <LoaderCircle size={14} className="spin" /> : <GitBranch size={14} />} {busy === "build-package" ? "Building the plan…" : "Generate implementation plan"}</button>
+          </div>
+          <article className="workflow-paper">
+            <div className="workflow-paper-top"><span>APPROVED DIRECTION / BLUEPRINT V{currentBlueprint.version}</span><span className="workflow-approved">APPROVED</span></div>
+            <p className="workflow-summary">{proposal.productSummary || "Approved project direction."}</p>
+            {proposal.architecture?.style ? <div className="workflow-subheading"><h3>Architecture baseline</h3><span>{proposal.architecture.style}</span></div> : null}
+            {proposal.architecture?.stack?.length ? <div className="workflow-stack">{proposal.architecture.stack.map((item) => <div key={item.layer}><span>{item.layer}</span><strong>{item.choice}</strong><p>{item.reason}</p></div>)}</div> : null}
+            {proposal.coreCapabilities?.length ? <div className="workflow-subheading"><h3>Included capabilities</h3><span>{proposal.coreCapabilities.length} requirements</span></div> : null}
+            {proposal.coreCapabilities?.map((item) => <div className="workflow-list-item" key={item.name}><strong>{item.name}</strong><p>{item.outcome}</p></div>)}
+          </article>
+          <div className="workflow-footnote"><ShieldCheck size={14} /><span>The approved direction remains unchanged. Generating the plan creates a new implementation package for this project.</span></div>
+        </section>
+      );
+    }
     return (
       <section className="workflow-section">
         {(discoveryStale || architectureStale || roadmapStale) ? <div className="workflow-gate"><LockKeyhole size={14} /><span>Project inputs have changed. This roadmap cannot be treated as current until its upstream planning is regenerated.</span></div> : null}
