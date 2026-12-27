@@ -804,9 +804,9 @@ export default function WorkspacePage() {
                     <span className="roadmap-state-label">{currentJourney?.hasApprovedDirection ? "Approved" : "In progress"}</span><ChevronRight size={14} />
                   </button>
                   <button type="button" className="roadmap-row" onClick={() => setActiveNav("Planning")}>
-                    <div className="roadmap-state">{currentJourney?.hasImplementationPlan ? <Check size={13} /> : <span />}</div>
+                    <div className="roadmap-state">{(stageStatus[`${currentProject?.id}:roadmap`] || (currentJourney?.taskCount ?? 0) > 0) ? <Check size={13} /> : <span />}</div>
                     <div className="roadmap-copy"><div className="roadmap-title">02 <strong>Implementation roadmap</strong></div><p>Phases, milestones, dependencies and ordered development tasks.</p></div>
-                    <span className="roadmap-state-label">{currentJourney?.hasImplementationPlan ? "Generated" : "Next"}</span><ChevronRight size={14} />
+                    <span className="roadmap-state-label">{stageStatus[`${currentProject?.id}:roadmap`] || (currentJourney?.taskCount ?? 0) > 0 ? "Generated" : "Next"}</span><ChevronRight size={14} />
                   </button>
                   <button type="button" className="roadmap-row" onClick={() => setActiveNav("Prompt Studio")}>
                     <div className="roadmap-state">{(currentJourney?.taskCount ?? 0) > 0 ? <Check size={13} /> : <span />}</div>
