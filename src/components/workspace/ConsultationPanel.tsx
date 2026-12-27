@@ -284,7 +284,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
               </section> : null}
             </div> : null}
             <button type="button" className="consultation-approve" onClick={approveProposal} disabled={latestTurn.status !== "ready_for_review" || latestTurnApproved || approving || stale || archived || loading}>
-              {approving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {approving ? "Approving…" : latestTurnApproved ? "Direction approved" : "Approve this direction"}
+              {approving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {approving ? "Saving direction…" : latestTurnApproved ? "Direction approved" : "Approve & continue"}
             </button>
             <p className="consultation-approve-note">{latestTurnApproved ? "This proposal is already saved in your approved blueprint history." : "Approval saves an immutable, versioned blueprint. You can continue refining the project later and approve a new version."}</p>
           </>
