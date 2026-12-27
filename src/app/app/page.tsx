@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { WorkflowPanel } from "@/components/workspace/WorkflowPanel";
 import { ConsultationPanel } from "@/components/workspace/ConsultationPanel";
 import { ProjectJourney } from "@/components/workspace/ProjectJourney";
-import { deriveProjectJourneyState } from "@/lib/project-journey";
+import { deriveProjectJourneyState, hasMatchingAnalysisSource } from "@/lib/project-journey";
 import { AccountPanel } from "@/components/workspace/AccountPanel";
 import { BillingPanel } from "@/components/workspace/BillingPanel";
 import { Button } from "@/components/ui/button";
@@ -191,7 +191,7 @@ export default function WorkspacePage() {
           supabase.from("project_tasks").select("id, title, description, phase, status, prompt, project_id, context_version").in("project_id", projectIds),
           supabase.from("project_activity").select("id, summary, created_at, project_id").in("project_id", projectIds).order("created_at", { ascending: false }).limit(5),
           supabase.from("requirements").select("id").in("project_id", projectIds),
-          supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version, context_version").in("project_id", projectIds).order("version", { ascending: false }),
+          supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version, source_blueprint_id, context_version").in("project_id", projectIds).order("version", { ascending: false }),
           supabase.from("project_consultation_turns").select("id,project_id,context_version,status,turn_number").in("project_id", projectIds).order("turn_number", { ascending: false }),
           supabase.from("project_blueprints").select("project_id, context_version, consultation_turn_id, approved_at").in("project_id", projectIds),
         ]);
@@ -218,13 +218,14 @@ export default function WorkspacePage() {
         setNextTasks(taskRows.filter((task) => task.status !== "completed").slice(0, 3) as Array<{ id: string; title: string; description: string; phase: string; status: string; project_id: string }>);
         setRecentActivity((activityResult.data ?? []) as Array<{ id: string; summary: string; created_at: string; project_id: string }>);
         const stageMap: Record<string, boolean> = {};
-        const discoveryVersions = new Map<string, number>();
+        const discoveryByProject = new Map<string, (typeof analysisResult.data)[number]>();
         const contextVersions = new Map(rows.map((project) => [project.id, project.context_version ?? 1]));
-        for (const item of analysisResult.data ?? []) if (item.kind === "discovery" && !discoveryVersions.has(item.project_id)) discoveryVersions.set(item.project_id, item.version);
+        for (const item of analysisResult.data ?? []) if (item.kind === "discovery" && !discoveryByProject.has(item.project_id)) discoveryByProject.set(item.project_id, item);
         for (const item of analysisResult.data ?? []) {
           const key = `${item.project_id}:${item.kind}`;
           if (key in stageMap) continue;
-          stageMap[key] = item.context_version === contextVersions.get(item.project_id) && (item.kind === "roadmap" || Boolean(item.approved_at) && (item.kind !== "architecture" || item.source_version === discoveryVersions.get(item.project_id)));
+          const discovery = discoveryByProject.get(item.project_id);
+          stageMap[key] = item.context_version === contextVersions.get(item.project_id) && (item.kind === "roadmap" || Boolean(item.approved_at) && (item.kind !== "architecture" || hasMatchingAnalysisSource(item, discovery)));
         }
         setStageStatus(stageMap);
       } else {
@@ -410,13 +411,14 @@ export default function WorkspacePage() {
     setNextTasks(tasks.filter((task) => task.status !== "completed").slice(0, 3) as Array<{ id: string; title: string; description: string; phase: string; status: string; project_id: string }>);
     setRecentActivity((activityResult.data ?? []) as Array<{ id: string; summary: string; created_at: string; project_id: string }>);
     const stages: Record<string, boolean> = {};
-    const latestDiscovery = new Map<string, number>();
+    const discoveryByProject = new Map<string, (typeof analysisResult.data)[number]>();
     const contextVersions = new Map(rows.map((project) => [project.id, project.context_version ?? 1]));
-    for (const item of analysisResult.data ?? []) if (item.kind === "discovery" && !latestDiscovery.has(item.project_id)) latestDiscovery.set(item.project_id, item.version);
+    for (const item of analysisResult.data ?? []) if (item.kind === "discovery" && !discoveryByProject.has(item.project_id)) discoveryByProject.set(item.project_id, item);
     for (const item of analysisResult.data ?? []) {
       const key = `${item.project_id}:${item.kind}`;
       if (key in stages) continue;
-      stages[key] = item.context_version === contextVersions.get(item.project_id) && (item.kind === "roadmap" || Boolean(item.approved_at) && (item.kind !== "architecture" || item.source_version === latestDiscovery.get(item.project_id)));
+      const discovery = discoveryByProject.get(item.project_id);
+      stages[key] = item.context_version === contextVersions.get(item.project_id) && (item.kind === "roadmap" || Boolean(item.approved_at) && (item.kind !== "architecture" || hasMatchingAnalysisSource(item, discovery)));
     }
     setStageStatus(stages);
   }, [notify, supabase]);

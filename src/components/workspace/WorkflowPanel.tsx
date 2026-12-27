@@ -5,6 +5,7 @@ import { Activity, ArrowRight, Check, Clipboard, Download, FileText, GitBranch, 
 import { createClient } from "@/lib/supabase/client";
 import { buildProjectPlanMarkdown } from "@/lib/exports/markdown";
 import { buildProjectResumeMarkdown } from "@/lib/exports/resume";
+import { hasMatchingAnalysisSource } from "@/lib/project-journey";
 
 type Project = { id: string; name: string; description: string; source?: string; phase?: string; progress?: number; context_version?: number };
 type Blueprint = { id: string; version: number; context_version: number; content: Record<string, unknown>; approved_at: string | null };
@@ -161,7 +162,7 @@ export function WorkflowPanel({
   const roadmapStale = Boolean(analyses.roadmap && analyses.roadmap.context_version !== currentContextVersion);
   const tasksStale = tasks.some((task) => task.context_version !== currentContextVersion);
   const discoveryApproved = Boolean(analyses.discovery?.approved_at) && !discoveryStale;
-  const architectureApproved = Boolean(analyses.architecture?.approved_at) && !architectureStale && analyses.architecture?.source_version === analyses.discovery?.version;
+  const architectureApproved = Boolean(analyses.architecture?.approved_at) && !architectureStale && hasMatchingAnalysisSource(analyses.architecture, analyses.discovery);
   const activeTasks = tasks.filter((task) => task.status !== "superseded");
   const completedCount = activeTasks.filter((task) => task.status === "completed").length;
   const progress = activeTasks.length ? Math.round(completedCount / activeTasks.length * 100) : 0;

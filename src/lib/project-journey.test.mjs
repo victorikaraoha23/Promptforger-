@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deriveProjectJourneyState } from "./project-journey.ts";
+import { deriveProjectJourneyState, hasMatchingAnalysisSource } from "./project-journey.ts";
 
 const projectId = "project-1";
 const contextVersion = 3;
@@ -40,4 +40,22 @@ test("does not treat superseded tasks or stale context as current progress", () 
     tasks: [{ project_id: projectId, status: "superseded" }],
   });
   assert.deepEqual(state, { consultationStarted: false, hasConsultation: false, hasApprovedDirection: false, taskCount: 0 });
+});
+
+test("uses approved blueprint identity when analysis version counters have diverged", () => {
+  assert.equal(hasMatchingAnalysisSource(
+    { version: 7, source_version: 2, source_blueprint_id: "blueprint-4" },
+    { version: 4, source_version: null, source_blueprint_id: "blueprint-4" },
+  ), true);
+  assert.equal(hasMatchingAnalysisSource(
+    { version: 7, source_version: 2, source_blueprint_id: "blueprint-4" },
+    { version: 4, source_version: null, source_blueprint_id: "blueprint-3" },
+  ), false);
+});
+
+test("keeps numeric lineage for legacy analyses without blueprint ids", () => {
+  assert.equal(hasMatchingAnalysisSource(
+    { version: 3, source_version: 2 },
+    { version: 2, source_version: null },
+  ), true);
 });

@@ -27,3 +27,19 @@ export function deriveProjectJourneyState({
     taskCount,
   };
 }
+
+export type VersionedAnalysisLineage = { version: number; source_version: number | null; source_blueprint_id?: string | null };
+
+/** Prefer immutable blueprint identity when both analyses belong to an approved blueprint.
+ * Fall back to numeric source versions for projects created before blueprint lineage existed.
+ */
+export function hasMatchingAnalysisSource(
+  derived: VersionedAnalysisLineage | null | undefined,
+  source: VersionedAnalysisLineage | null | undefined,
+): boolean {
+  if (!derived || !source) return false;
+  if (derived.source_blueprint_id && source.source_blueprint_id) {
+    return derived.source_blueprint_id === source.source_blueprint_id;
+  }
+  return derived.source_version === source.version;
+}
