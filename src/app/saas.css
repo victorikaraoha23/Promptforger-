@@ -72,3 +72,43 @@
 .auth-legal { display:flex; justify-content:center; gap:16px; margin-top:16px; color:#8a7e89; font-size:10px; }
 .auth-legal a { text-decoration:underline; text-underline-offset:3px; }
 @media(max-width:700px) { .account-grid,.pricing-grid { grid-template-columns:1fr; } .account-heading { align-items:flex-start; flex-direction:column; } .pricing-intro { margin-top:50px; } }
+
+/* Persistent project lifecycle tape. */
+.project-journey { display:grid; gap:15px; margin:0 0 22px; padding:17px 19px 13px; border:1px solid rgba(48,34,56,.15); border-radius:8px; background:linear-gradient(105deg,#fffdf7 0%,#f8f4e9 100%); box-shadow:0 5px 18px rgba(52,36,61,.035); }
+.project-journey-head,.project-journey-head > div { display:flex; align-items:center; }
+.project-journey-head { justify-content:space-between; gap:14px; }
+.project-journey-head > div { min-width:0; flex-wrap:wrap; gap:10px; }
+.project-journey-head > div > strong { overflow:hidden; color:#34243d; font:500 17px/1.2 Georgia,serif; text-overflow:ellipsis; white-space:nowrap; }
+.project-journey-kicker { display:inline-flex; align-items:center; gap:6px; color:#866f8d; font-size:8px; font-weight:800; letter-spacing:.13em; white-space:nowrap; }
+.project-journey-revise { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px; padding:0 11px; border:1px solid rgba(117,84,183,.28); border-radius:5px; color:#684b83; background:#f5f0fa; font-size:9px; font-weight:750; cursor:pointer; white-space:nowrap; }
+.project-journey-revise:hover { border-color:#8b6ca7; background:#eee6f5; }
+.project-journey-track { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; }
+.project-journey-step { position:relative; display:grid; grid-template-columns:27px minmax(0,1fr); grid-template-rows:auto auto; align-content:start; align-items:center; gap:4px 8px; min-width:0; min-height:53px; padding:2px 8px 4px 0; border:0; color:inherit; background:transparent; text-align:left; cursor:pointer; }
+.project-journey-marker { z-index:1; display:grid; place-items:center; width:25px; height:25px; border:1px solid rgba(95,78,102,.24); border-radius:50%; color:#928398; background:#f8f4e9; }
+.project-journey-step.is-complete .project-journey-marker { border-color:#66866d; color:#fff; background:#66866d; }
+.project-journey-step.is-current .project-journey-marker,.project-journey-step.is-progress .project-journey-marker { border-color:#8b6ca7; color:#7655a0; background:#f1eafa; }
+.project-journey-copy { display:grid; min-width:0; gap:3px; }
+.project-journey-step-label { overflow:hidden; color:#514655; font-size:10px; font-weight:750; text-overflow:ellipsis; white-space:nowrap; }
+.project-journey-step-detail { overflow:hidden; color:#918591; font-size:8px; text-overflow:ellipsis; white-space:nowrap; }
+.project-journey-step.is-current .project-journey-step-label,.project-journey-step.is-viewing .project-journey-step-label { color:#684b83; }
+.project-journey-connector { position:absolute; z-index:0; top:14px; left:29px; width:calc(100% - 35px); height:1px; background:rgba(95,78,102,.2); }
+.project-journey-step.is-complete .project-journey-connector { background:#9eb5a0; }
+.project-journey-state { grid-column:2; color:#9a8f9a; font-size:8px; }
+.project-journey-step.is-complete .project-journey-state { color:#66866d; }
+.project-journey-step.is-current .project-journey-state,.project-journey-step.is-progress .project-journey-state { color:#7655a0; font-weight:750; }
+.project-journey-step.is-viewing .project-journey-copy { text-decoration:underline; text-decoration-color:rgba(117,84,183,.45); text-underline-offset:4px; }
+.project-journey-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-top:10px; border-top:1px solid rgba(48,34,56,.09); color:#887d88; font-size:8px; line-height:1.5; }
+.project-journey-foot button { display:inline-flex; align-items:center; gap:5px; flex:0 0 auto; padding:0; border:0; color:#7655a0; background:transparent; font-size:9px; font-weight:750; cursor:pointer; }
+@media(max-width:760px) {
+  .project-journey { padding:14px 13px 11px; }
+  .project-journey-track { grid-template-columns:repeat(4,minmax(112px,1fr)); overflow-x:auto; padding:3px 0 7px; scrollbar-width:thin; }
+  .project-journey-step { padding-right:6px; }
+  .project-journey-step-label { font-size:9px; }
+  .project-journey-foot { align-items:flex-start; }
+}
+@media(max-width:460px) {
+  .project-journey-head > div { display:grid; gap:4px; }
+  .project-journey-head > div > strong { max-width:190px; font-size:15px; }
+  .project-journey-revise { min-height:30px; padding:0 8px; font-size:8px; }
+  .project-journey-foot { flex-direction:column; }
+}

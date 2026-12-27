@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { WorkflowPanel } from "@/components/workspace/WorkflowPanel";
 import { ConsultationPanel } from "@/components/workspace/ConsultationPanel";
+import { ProjectJourney } from "@/components/workspace/ProjectJourney";
+import { deriveProjectJourneyState } from "@/lib/project-journey";
 import { AccountPanel } from "@/components/workspace/AccountPanel";
 import { BillingPanel } from "@/components/workspace/BillingPanel";
 import { Button } from "@/components/ui/button";
@@ -35,6 +37,7 @@ const requirementPriorities: RequirementPriority[] = ["Must", "Should", "Could"]
 const requirementStatuses: RequirementStatus[] = ["Draft", "Needs review", "Approved"];
 
 type ProjectFile = { id: string; storage_path: string; file_name: string; mime_type: string; size_bytes: number };
+type ProjectJourneyState = ReturnType<typeof deriveProjectJourneyState>;
 
 type Project = {
   id: string;
@@ -113,6 +116,7 @@ export default function WorkspacePage() {
   const [recentActivity, setRecentActivity] = useState<Array<{ id: string; summary: string; created_at: string; project_id: string }>>([]);
   const [nextTasks, setNextTasks] = useState<Array<{ id: string; title: string; description: string; phase: string; status: string; project_id: string }>>([]);
   const [stageStatus, setStageStatus] = useState<Record<string, boolean>>({});
+  const [journeyByProject, setJourneyByProject] = useState<Record<string, ProjectJourneyState>>({});
   const [activeNav, setActiveNav] = useState("Overview");
   const [modalOpen, setModalOpen] = useState(false);
   const [projectName, setProjectName] = useState("");
@@ -170,20 +174,44 @@ export default function WorkspacePage() {
         supabase.from("projects").select("*").order("updated_at", { ascending: false })
       ]);
       if (cancelled) return;
-      if (error) notify(error.message);
+      if (error) {
+        notify("Projects could not be loaded. Refresh the workspace to retry.");
+        setDataLoading(false);
+        return;
+      }
       setUserEmail(user?.email ?? "");
       const rows = (data ?? []).map((row) => ({ id: row.id, name: row.name, description: row.description ?? "", stack: row.stack ?? [], progress: row.progress ?? 0, phase: row.phase ?? "Project discovery", updated: new Date(row.updated_at).toLocaleDateString(), source: row.source, archived_at: row.archived_at ?? null, context_version: row.context_version ?? 1 })) as Project[];
       setProjects(rows);
       setActiveProject((current) => rows.some((project) => project.id === current && !project.archived_at) ? current : rows.find((project) => !project.archived_at)?.id ?? "");
       const projectIds = rows.filter((project) => !project.archived_at).map((project) => project.id);
       if (projectIds.length) {
-        const [taskResult, activityResult, requirementResult, analysisResult] = await Promise.all([
+        const [taskResult, activityResult, requirementResult, analysisResult, consultationResult, blueprintResult] = await Promise.all([
           supabase.from("project_tasks").select("id, title, description, phase, status, prompt, project_id, context_version").in("project_id", projectIds),
           supabase.from("project_activity").select("id, summary, created_at, project_id").in("project_id", projectIds).order("created_at", { ascending: false }).limit(5),
           supabase.from("requirements").select("id").in("project_id", projectIds),
           supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version, context_version").in("project_id", projectIds).order("version", { ascending: false }),
+          supabase.from("project_consultation_turns").select("id,project_id,context_version,status,turn_number").in("project_id", projectIds).order("turn_number", { ascending: false }),
+          supabase.from("project_blueprints").select("project_id, context_version, consultation_turn_id, approved_at").in("project_id", projectIds),
         ]);
+        if (taskResult.error || activityResult.error || requirementResult.error || analysisResult.error || consultationResult.error || blueprintResult.error) {
+          notify("Project progress could not be loaded. Refresh the workspace to retry.");
+          setDataLoading(false);
+          return;
+        }
         const taskRows = taskResult.data ?? [];
+        const journey: Record<string, ProjectJourneyState> = {};
+        const contextVersionByProject = new Map(rows.map((project) => [project.id, project.context_version ?? 1]));
+        for (const projectId of projectIds) {
+          journey[projectId] = deriveProjectJourneyState({
+            projectId,
+            contextVersion: contextVersionByProject.get(projectId) ?? 1,
+            turns: consultationResult.data ?? [],
+            blueprints: blueprintResult.data ?? [],
+            analyses: analysisResult.data ?? [],
+            tasks: taskRows,
+          });
+        }
+        setJourneyByProject(journey);
         setWorkspaceStats({ totalTasks: taskRows.length, completedTasks: taskRows.filter((task) => task.status === "completed").length, prompts: taskRows.filter((task) => Boolean(task.prompt)).length, requirements: requirementResult.data?.length ?? 0 });
         setNextTasks(taskRows.filter((task) => task.status !== "completed").slice(0, 3) as Array<{ id: string; title: string; description: string; phase: string; status: string; project_id: string }>);
         setRecentActivity((activityResult.data ?? []) as Array<{ id: string; summary: string; created_at: string; project_id: string }>);
@@ -199,7 +227,7 @@ export default function WorkspacePage() {
         setStageStatus(stageMap);
       } else {
         setWorkspaceStats({ totalTasks: 0, completedTasks: 0, prompts: 0, requirements: 0 });
-        setRecentActivity([]); setNextTasks([]); setStageStatus({});
+        setRecentActivity([]); setNextTasks([]); setStageStatus({}); setJourneyByProject({});
       }
       setDataLoading(false);
     }
@@ -346,16 +374,31 @@ export default function WorkspacePage() {
     if (!ids.length) {
       setWorkspaceStats({ totalTasks: 0, completedTasks: 0, prompts: 0, requirements: 0 });
       setRequirementsByProject({});
-      setRecentActivity([]); setNextTasks([]); setStageStatus({}); return;
+      setRecentActivity([]); setNextTasks([]); setStageStatus({}); setJourneyByProject({}); return;
     }
-    const [taskResult, activityResult, requirementResult, analysisResult] = await Promise.all([
+    const [taskResult, activityResult, requirementResult, analysisResult, consultationResult, blueprintResult] = await Promise.all([
       supabase.from("project_tasks").select("id, title, description, phase, status, prompt, project_id, context_version").in("project_id", ids),
       supabase.from("project_activity").select("id, summary, created_at, project_id").in("project_id", ids).order("created_at", { ascending: false }).limit(5),
       supabase.from("requirements").select("*").in("project_id", ids),
       supabase.from("project_analyses").select("project_id, kind, approved_at, version, source_version, context_version").in("project_id", ids).order("version", { ascending: false }),
+      supabase.from("project_consultation_turns").select("id,project_id,context_version,status,turn_number").in("project_id", ids).order("turn_number", { ascending: false }),
+      supabase.from("project_blueprints").select("project_id, context_version, consultation_turn_id, approved_at").in("project_id", ids),
     ]);
-    if (taskResult.error || activityResult.error || requirementResult.error || analysisResult.error) { notify("Some workspace overview metrics could not be refreshed."); return; }
+    if (taskResult.error || activityResult.error || requirementResult.error || analysisResult.error || consultationResult.error || blueprintResult.error) { notify("Some workspace overview metrics could not be refreshed."); return; }
     const tasks = taskResult.data ?? [];
+    const journey: Record<string, ProjectJourneyState> = {};
+    const contextVersionByProject = new Map(rows.map((project) => [project.id, project.context_version ?? 1]));
+    for (const projectId of ids) {
+      journey[projectId] = deriveProjectJourneyState({
+        projectId,
+        contextVersion: contextVersionByProject.get(projectId) ?? 1,
+        turns: consultationResult.data ?? [],
+        blueprints: blueprintResult.data ?? [],
+        analyses: analysisResult.data ?? [],
+        tasks,
+      });
+    }
+    setJourneyByProject(journey);
     setWorkspaceStats({ totalTasks: tasks.length, completedTasks: tasks.filter((task) => task.status === "completed").length, prompts: tasks.filter((task) => Boolean(task.prompt)).length, requirements: requirementResult.data?.length ?? 0 });
     const groupedRequirements: Record<string, Requirement[]> = {};
     for (const row of requirementResult.data ?? []) {
@@ -586,6 +629,7 @@ export default function WorkspacePage() {
     }
   };
   const activeSection = sectionContent[activeNav];
+  const currentJourney = currentProject ? journeyByProject[currentProject.id] : undefined;
   const normalizedCommandQuery = commandQuery.trim().toLowerCase();
   const matchingNavigation = navItems.filter((item) => item.label.toLowerCase().includes(normalizedCommandQuery));
   const matchingProjects = projects.filter((project) => !project.archived_at && project.name.toLowerCase().includes(normalizedCommandQuery));
@@ -658,6 +702,20 @@ export default function WorkspacePage() {
             </div>
             <Button variant="primary" onClick={() => activeNav === "Requirements" && currentProject ? openNewRequirement() : setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> {activeNav === "Requirements" && currentProject ? "Add requirement" : "New project"}</Button>
           </div>
+
+          {currentProject && !["Projects", "Settings", "Billing"].includes(activeNav) ? (
+            <ProjectJourney
+              projectName={currentProject.name}
+              activeSection={activeNav}
+              consultationStarted={Boolean(currentJourney?.consultationStarted)}
+              hasConsultation={Boolean(currentJourney?.hasConsultation)}
+              hasApprovedDirection={Boolean(currentJourney?.hasApprovedDirection)}
+              hasImplementationPlan={Boolean(stageStatus[`${currentProject.id}:roadmap`]) || (currentJourney?.taskCount ?? 0) > 0}
+              taskCount={currentJourney?.taskCount ?? 0}
+              progress={currentProject.progress}
+              onNavigate={setActiveNav}
+            />
+          ) : null}
 
           {isOverview ? (
             <>
