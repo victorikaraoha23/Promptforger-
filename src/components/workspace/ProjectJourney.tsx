@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Circle, FileCode2, GitBranch, ListChecks, MessageSquareText, PencilLine, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Circle, FileCode2, GitBranch, ListChecks, MessageSquareText, PencilLine } from "lucide-react";
 
 type Stage = {
   key: string;
