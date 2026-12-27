@@ -31,10 +31,10 @@ export function ProjectJourney({
   onNavigate: (section: string) => void;
 }) {
   const stages: Stage[] = [
-    { key: "consultation", label: "Engineering direction", detail: "Understand the idea and approve the design", section: "Consultation", complete: hasApprovedDirection, icon: MessageSquareText },
-    { key: "plan", label: "Implementation plan", detail: "Ordered phases, tasks and dependencies", section: "Planning", complete: hasImplementationPlan, icon: GitBranch },
-    { key: "prompts", label: "Atomic prompts", detail: "Self-contained prompts for every task", section: "Prompt Studio", complete: taskCount > 0, icon: FileCode2 },
-    { key: "build", label: "Build & verify", detail: "Execute prompts and record evidence", section: "Tasks & Progress", complete: progress >= 100 && taskCount > 0, icon: ListChecks },
+    { key: "consultation", label: "Define the product", detail: "Clarify the idea, scope and technical direction", section: "Consultation", complete: hasApprovedDirection, icon: MessageSquareText },
+    { key: "plan", label: "Review the build plan", detail: "See the specification, architecture and delivery phases", section: "Planning", complete: hasImplementationPlan, icon: GitBranch },
+    { key: "prompts", label: "Get coding prompts", detail: "Ready-to-use instructions for your coding agent", section: "Prompt Studio", complete: taskCount > 0, icon: FileCode2 },
+    { key: "build", label: "Build and track", detail: "Work through tasks and record progress and test evidence", section: "Tasks & Progress", complete: progress >= 100 && taskCount > 0, icon: ListChecks },
   ];
   const firstIncomplete = stages.findIndex((stage) => !stage.complete);
   const currentIndex = firstIncomplete === -1 ? stages.length - 1 : firstIncomplete;
@@ -44,7 +44,7 @@ export function ProjectJourney({
     <section className="project-journey" aria-label={`Development journey for ${projectName}`}>
       <div className="project-journey-head">
         <div>
-          <span className="project-journey-kicker"><GitBranch size={12} /> PROJECT ROUTE</span>
+          <span className="project-journey-kicker"><GitBranch size={12} /> YOUR PROJECT JOURNEY</span>
           <strong>{projectName}</strong>
         </div>
         {hasApprovedWork ? (
@@ -53,7 +53,7 @@ export function ProjectJourney({
           </button>
         ) : (
           <button type="button" className="project-journey-revise" onClick={() => onNavigate("Consultation")}>
-            <MessageSquareText size={13} /> <span>Continue consultation</span>
+            <MessageSquareText size={13} /> <span>Continue product definition</span>
           </button>
         )}
       </div>
@@ -92,7 +92,7 @@ export function ProjectJourney({
       </div>
       <div className="project-journey-foot">
         <span>You can revisit any stage. Approved changes are reviewed first and saved as a new version.</span>
-        <button type="button" onClick={() => onNavigate(stages[currentIndex]?.section ?? "Tasks & Progress")}>Open next stage <ArrowRight size={12} /></button>
+        <button type="button" onClick={() => onNavigate(stages[currentIndex]?.section ?? "Tasks & Progress")}>Continue to next step <ArrowRight size={12} /></button>
       </div>
     </section>
   );
