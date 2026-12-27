@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createZip } from "@/lib/exports/zip";
+import { redactSensitiveText } from "@/lib/security/redact";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ projectId: string }> };
@@ -10,6 +11,14 @@ const strs = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is str
 const val = (v: unknown, fallback = "Not specified") => typeof v === "string" && v.trim() ? v.trim() : fallback;
 const bullets = (v: string[]) => v.length ? v.map((x) => "- " + x).join("\n") : "- None recorded.";
 const safeName = (v: string) => v.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 64) || "promptforge-project";
+const sanitizeExportValue = (value: unknown): unknown => {
+  if (typeof value === "string") return redactSensitiveText(value);
+  if (Array.isArray(value)) return value.map(sanitizeExportValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, nested]) => [key, sanitizeExportValue(nested)]));
+  }
+  return value;
+};
 
 export async function GET(_request: Request, { params }: Context) {
   const supabase = await createClient();
@@ -36,8 +45,10 @@ export async function GET(_request: Request, { params }: Context) {
   const discovery = analyses.find((x) => x.kind === "discovery")?.content as Row | undefined;
   const architecture = analyses.find((x) => x.kind === "architecture")?.content as Row | undefined;
   const roadmap = analyses.find((x) => x.kind === "roadmap")?.content as Row | undefined;
-  const tasks = (taskResult.data ?? []).filter((x) => x.source_blueprint_id === blueprint.id);
-  if (!discovery || !architecture || !roadmap || tasks.length < 4) {
+  // The roadmap analysis is the source-of-truth freshness check. Preserve every active task,
+  // including unchanged tasks carried forward from an earlier blueprint revision.
+  const tasks = taskResult.data ?? [];
+  if (!discovery || !architecture || !roadmap || tasks.length === 0) {
     return NextResponse.json({ error: "Generate the implementation plan from the approved direction before exporting the handoff." }, { status: 409 });
   }
   const { data: dependencies, error: dependencyError } = await supabase.from("project_task_dependencies").select("task_id,depends_on_task_id").in("task_id", tasks.map((x) => x.id));
@@ -71,10 +82,11 @@ export async function GET(_request: Request, { params }: Context) {
     { path: "DECISIONS.md", content: "# Decisions and assumptions\n\n## Approved baseline\n\n- Blueprint version: " + blueprint.version + "\n- Architecture style: " + val(proposalArchitecture.style) + "\n" + stack.join("\n") + "\n\n## Assumptions\n\n" + bullets(strs(proposal.assumptions)) + "\n\n## Unresolved questions\n\n" + (questions.join("\n") || "- None recorded.") + "\n" },
     { path: "SECURITY.md", content: "# Security requirements\n\n" + bullets([...strs(proposal.securityAndPrivacy), "Never commit API keys, tokens, passwords, private keys or production credentials.", "Enforce server-side authorization for every user-owned resource.", "Validate untrusted input and use least-privilege permissions.", "Redact secrets and personal data from logs."]) + "\n" },
     { path: "TESTING.md", content: "# Testing and acceptance\n\n- Derive tests from each task acceptance criterion.\n- Cover success paths, validation failures, authorization boundaries and relevant edge cases.\n- Verify dependencies and error recovery in multi-step workflows.\n- Run lint, typecheck, unit tests and production build where supported.\n- Report skipped tests and environmental blockers.\n\n## Task acceptance criteria\n\n" + taskDocs.map((x) => x.split("### Acceptance criteria")[1]?.split("### Verification")[0] ?? "").join("\n") + "\n" },
-    { path: "project-context.json", content: JSON.stringify({ schemaVersion: 1, generatedBy: "PromptForge", project: { id: project.id, name: project.name, description: project.description, phase: project.phase, contextVersion: project.context_version }, blueprint: { id: blueprint.id, version: blueprint.version, approvedAt: blueprint.approved_at }, product: proposal, discovery, architecture, roadmap, requirements: requirementResult.data ?? [], tasks, dependencies: dependencies ?? [], provenance: { generatedAt: new Date().toISOString(), assumptionsAreNotApprovedRequirements: true } }, null, 2) + "\n" },
+    { path: "project-context.json", content: JSON.stringify(sanitizeExportValue({ schemaVersion: 1, generatedBy: "PromptForge", project: { id: project.id, name: project.name, description: project.description, phase: project.phase, contextVersion: project.context_version }, blueprint: { id: blueprint.id, version: blueprint.version, approvedAt: blueprint.approved_at }, product: proposal, discovery, architecture, roadmap, requirements: requirementResult.data ?? [], tasks, dependencies: dependencies ?? [], provenance: { generatedAt: new Date().toISOString(), assumptionsAreNotApprovedRequirements: true } }), null, 2) + "\n" },
   ];
   try {
-    const archive = createZip(docs);
+    const safeDocs = docs.map((doc) => ({ ...doc, content: redactSensitiveText(doc.content) }));
+    const archive = createZip(safeDocs);
     return new NextResponse(new Uint8Array(archive), { status: 200, headers: { "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="' + safeName(project.name) + '-agent-handoff.zip"', "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
   } catch {
     return NextResponse.json({ error: "The handoff archive could not be created. Retry the export." }, { status: 500 });
