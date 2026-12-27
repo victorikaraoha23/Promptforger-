@@ -1152,3 +1152,7 @@ body {
 .workflow-next-stage button:hover { background:#f6f3f8; border-color:#b9aebe; }
 .workflow-next-stage button:focus-visible { outline:2px solid #7655a0; outline-offset:3px; }
 @media(max-width:640px) { .workflow-next-stage { align-items:stretch; flex-direction:column; } .workflow-next-stage button { width:100%; } }
+
+.project-journey-step.is-locked { cursor:not-allowed; opacity:.42; }
+.project-journey-step.is-locked:hover { border-color:transparent; background:transparent; }
+.project-journey-step.is-locked .project-journey-marker { color:var(--subtle); }
