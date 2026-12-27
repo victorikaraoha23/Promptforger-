@@ -5,7 +5,22 @@
 .dialog-content > * { min-width:0; max-width:100%; }
 .dialog-content :is(input,textarea,select) { box-sizing:border-box; width:100%; min-width:0; max-width:100%; }
 @media(max-width:520px) {
-  .dialog-content { width:calc(100vw - 24px); max-width:calc(100vw - 24px); max-height:calc(100dvh - 24px); padding:20px 16px; border-radius:10px; }
+  /* Use fixed side insets instead of 100vw: Chromium includes the scrollbar gutter in 100vw,
+     which can push centered dialogs beyond narrow viewports. */
+  /* Explicitly constrain both horizontal edges. The generic intake modal has its own
+     width rule, so keep the viewport bounds authoritative at narrow sizes. */
+  .dialog-content,
+  .dialog-content.intake-modal {
+    left:max(12px,env(safe-area-inset-left)) !important;
+    right:max(12px,env(safe-area-inset-right)) !important;
+    width:auto !important;
+    max-width:none !important;
+    box-sizing:border-box !important;
+    max-height:calc(100dvh - 24px);
+    margin-inline:0 !important;
+    padding:20px 16px;
+    border-radius:10px;
+  }
   .dialog-content > .modal-actions,.dialog-content > .intake-actions { bottom:-1px; gap:8px; flex-wrap:wrap; }
   .dialog-content > .modal-actions > button,.dialog-content > .intake-actions > button { min-height:42px; flex:1 1 auto; }
   .modal-backdrop { place-items:start center; }
@@ -111,4 +126,22 @@
   .project-journey-head > div > strong { max-width:190px; font-size:15px; }
   .project-journey-revise { min-height:30px; padding:0 8px; font-size:8px; }
   .project-journey-foot { flex-direction:column; }
+}
+
+
+/* Keep project switcher dialogs inside the safe viewport on mobile too.
+   The older bottom-sheet rule in globals.css must not stretch this dialog edge-to-edge. */
+@media(max-width:760px) {
+  .dialog-content.project-picker-dialog {
+    position:fixed !important;
+    inset:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)) !important;
+    width:min(520px,calc(100vw - 24px)) !important;
+    max-width:calc(100vw - 24px) !important;
+    max-height:calc(100dvh - 24px) !important;
+    height:fit-content;
+    margin:auto !important;
+    padding:20px 16px;
+    border-radius:10px;
+    transform:none !important;
+  }
 }
