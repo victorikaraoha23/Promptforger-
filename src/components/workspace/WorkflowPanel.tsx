@@ -457,7 +457,7 @@ export function WorkflowPanel({
       return (
         <section className="workflow-section">
           <div className="workflow-heading">
-            <div><span className="detail-kicker">IMPLEMENTATION PLAN / PROJECT BUILD</span><h2>Turn the approved direction into buildable work.</h2><p>PromptForge will create ordered phases, dependency-aware tasks, acceptance criteria, verification steps and atomic coding prompts from this project's approved engineering direction.</p></div>
+            <div><span className="detail-kicker">IMPLEMENTATION PLAN / PROJECT BUILD</span><h2>Turn the approved direction into buildable work.</h2><p>PromptForge will create ordered phases, dependency-aware tasks, acceptance criteria, verification steps and atomic coding prompts from the approved engineering direction for this project.</p></div>
             <button className="primary-btn" disabled={Boolean(busy)} onClick={() => void generateBuildPackage()}>{busy === "build-package" ? <LoaderCircle size={14} className="spin" /> : <GitBranch size={14} />} {busy === "build-package" ? "Building the plan…" : "Generate implementation plan"}</button>
           </div>
           <article className="workflow-paper">
