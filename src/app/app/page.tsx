@@ -795,6 +795,7 @@ export default function WorkspacePage() {
                 {nextTasks.slice(0, 2).map((task) => <article className="prompt-card" key={task.id}><div className="prompt-card-top"><span className="prompt-index">{task.phase}</span><span className="status">{task.status.replaceAll("_", " ")}</span></div><h3>{task.title}</h3><p>{task.description}</p><button className="text-link" onClick={() => { selectProject(task.project_id); setActiveNav("Tasks & Progress"); }}>Open task <ArrowRight size={13} /></button></article>)}
                 {!nextTasks.length ? <article className="prompt-card"><div className="prompt-card-top"><span className="prompt-index">START HERE</span><Sparkles size={15} /></div><h3>Build your first project plan</h3><p>Create a project, generate its discovery brief, approve the architecture and produce your first implementation roadmap.</p><button className="text-link" onClick={() => setActiveNav("Projects")}>Open projects <ArrowRight size={13} /></button></article> : null}
               </section>
+              {currentProject ? (
               <section className="roadmap-panel">
                 <div className="roadmap-heading"><div><div className="eyebrow"><FileText size={12} /> PROJECT DELIVERABLES</div><h2>Everything you need to start building.</h2><p>These are the outputs PromptForge creates as your project moves forward.</p></div></div>
                 <div className="roadmap-list">
@@ -815,6 +816,7 @@ export default function WorkspacePage() {
                   </button>
                 </div>
               </section>
+              ) : null}
             </>
           ) : activeNav === "Projects" ? (
             <section className="panel">
