@@ -1042,7 +1042,8 @@ body {
 .consultation-next-step { display:grid; gap:10px; margin:0 19px 18px; padding:13px; border:1px solid var(--line); border-radius:9px; background:var(--panel-soft); }
 .consultation-next-step>div { display:grid; gap:4px; }
 .consultation-next-step strong { color:var(--text); font-size:11px; }
-.consultation-next-step span { color:var(--muted); font-size:10px; line-height:1.5; }
+.consultation-next-step>div>span { color:var(--muted); font-size:10px; line-height:1.5; }
+.consultation-next-step button span { color:inherit; font-size:inherit; line-height:inherit; }
 .consultation-next-step button {
   display:inline-flex; align-items:center; justify-content:center; gap:7px;
   min-height:42px; padding:0 16px; border:1px solid #d8d0c4; border-radius:7px;
