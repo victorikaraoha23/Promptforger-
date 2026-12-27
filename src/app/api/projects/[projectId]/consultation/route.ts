@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { extractProjectSources, redactSensitiveText } from "@/lib/project-sources";
-import { buildConsultationPrompt, consultationModelOutputSchema, consultationOutputSchema, type ConsultationProposal } from "@/lib/ai/consultation";
+import { buildConsultationPrompt, consultationModelOutputSchema, consultationOutputSchema, reconcileOpenQuestions, type ConsultationProposal } from "@/lib/ai/consultation";
 import { generateStructuredObject } from "@/lib/ai/structured-output";
 
 export const runtime = "nodejs";
@@ -109,6 +109,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     });
 
     let output: z.infer<typeof consultationOutputSchema>;
+    let resolvedOpenQuestionIndexes: number[] = [];
     let model = "test-fixture";
     if (process.env.PROMPTFORGE_TEST_AI === "true" && process.env.CI === "true" && process.env.VERCEL !== "1") {
       output = consultationOutputSchema.parse({
@@ -138,9 +139,16 @@ export async function POST(request: Request, { params }: RouteContext) {
         schema: consultationModelOutputSchema,
         maxOutputTokens: 8_000,
       });
+      resolvedOpenQuestionIndexes = generated.output.resolvedOpenQuestionIndexes;
       output = consultationOutputSchema.parse(generated.output);
       model = process.env.AI_GATEWAY_MODEL || "google/gemini-2.5-flash-lite";
     }
+
+    output.proposal.openQuestions = reconcileOpenQuestions(
+      previousProposal?.openQuestions ?? [],
+      output.proposal.openQuestions,
+      resolvedOpenQuestionIndexes,
+    );
 
     const turnNumber = (latestTurnOverall?.turn_number ?? 0) + 1;
     const { data: saved, error: saveError } = await supabase.from("project_consultation_turns").insert({
