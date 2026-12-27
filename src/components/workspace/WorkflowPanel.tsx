@@ -452,6 +452,15 @@ export function WorkflowPanel({
   if (section === "Planning") {
     const hasRoadmap = Boolean(analyses.roadmap && !roadmapStale);
     const currentBlueprint = blueprints.find((item) => item.context_version === currentContextVersion && Boolean(item.approved_at));
+    const hasLegacyPlanning = Boolean(analyses.discovery || analyses.architecture || analyses.roadmap);
+    if (!currentBlueprint && (blueprints.length > 0 || !hasLegacyPlanning)) {
+      return (
+        <section className="workflow-section">
+          <div className="workflow-heading"><div><span className="detail-kicker">IMPLEMENTATION PLAN / NEXT STAGE</span><h2>Approve the engineering direction first.</h2><p>The implementation plan must be generated from this project's approved consultation, so its tasks and coding prompts stay consistent with the agreed product and architecture.</p></div></div>
+          <GateNotice text={blueprints.length ? "The saved direction is out of date with the current project brief. Revisit Consultation and approve the updated direction before planning." : "Complete the engineering consultation and approve the proposal to unlock this project's implementation plan."} onClick={() => onNavigate("Consultation")} />
+        </section>
+      );
+    }
     if (currentBlueprint && activeTasks.length === 0) {
       const proposal = currentBlueprint.content as { productSummary?: string; architecture?: { style?: string; stack?: Array<{ layer: string; choice: string; reason: string }> }; coreCapabilities?: Array<{ name: string; outcome: string }> };
       return (
