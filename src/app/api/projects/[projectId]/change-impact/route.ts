@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
-import { generateText, Output } from "ai";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { changeImpactSchema, buildChangeImpactPrompt } from "@/lib/ai/change-impact";\nimport { generateStructuredObject } from "@/lib/ai/structured-output";\nimport { getAIErrorMessage } from "@/lib/ai/errors";\nimport { redactSensitiveText } from "@/lib/project-sources";
+import { changeImpactSchema, buildChangeImpactPrompt } from "@/lib/ai/change-impact";
+import { generateStructuredObject } from "@/lib/ai/structured-output";
+import { getAIErrorMessage } from "@/lib/ai/errors";
+import { redactSensitiveText } from "@/lib/project-sources";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -55,7 +57,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     if (!reserved) return NextResponse.json({ error: "Daily AI planning limit reached. Try again later." }, { status: 429 });
     const prompt = buildChangeImpactPrompt({
       request: redactSensitiveText(parsed.data.request),
-      blueprint: { redactedContext: redactSensitiveText(JSON.stringify(blueprint.content) ?? "{}") },
+      blueprint: { redactedContext: redactSensitiveText((JSON.stringify(blueprint.content) ?? "{}") ?? "{}") },
       tasks: (tasks ?? []).map((task) => ({
         ...task,
         title: redactSensitiveText(task.title),
@@ -64,7 +66,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       })),
       analyses: (analyses ?? []).map((analysis) => ({
         ...analysis,
-        content: { redactedContext: redactSensitiveText(JSON.stringify(analysis.content) ?? "{}") },
+        content: { redactedContext: redactSensitiveText((JSON.stringify(analysis.content) ?? "{}") ?? "{}") },
       })),
     });
     const generated = await generateStructuredObject({
