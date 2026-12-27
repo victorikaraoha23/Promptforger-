@@ -504,11 +504,6 @@ export default function WorkspacePage() {
     finally { setProjectActionBusy(false); }
   }
 
-  async function deleteProject() {
-    if (!currentProject) return;
-    await deleteProjectById(currentProject.id, currentProject.name);
-  }
-
   const currentRequirements = requirementsByProject[currentProject?.id ?? ""] ?? [];
   const currentProjectFiles = projectFilesByProject[currentProject?.id ?? ""] ?? [];
   const visibleRequirements = requirementFilter === "All" ? currentRequirements : currentRequirements.filter((item) => item.category === requirementFilter);
