@@ -39,5 +39,8 @@ export function getAIErrorMessage(error: unknown, operation: "planning" | "consu
   if (/timeout|timed out|abort/i.test(message)) {
     return "The AI took too long to respond. Your project was not changed; retry the request.";
   }
-  if (operation === "change-impact") return "The change impact assessment could not be completed. Your approved plan and tasks were not changed; retry in a moment. If it repeats, check the AI Gateway deployment configuration.";\n  return operation === "planning"\n    ? "Planning could not be generated. Your project was not changed; retry in a moment."\n    : "The consultation could not be completed. Your project was not changed; retry in a moment.";
+  if (operation === "change-impact") return "The change impact assessment could not be completed. Your approved plan and tasks were not changed; retry in a moment. If it repeats, check the AI Gateway deployment configuration.";
+  return operation === "planning"
+    ? "Planning could not be generated. Your project was not changed; retry in a moment."
+    : "The consultation could not be completed. Your project was not changed; retry in a moment.";
 }
