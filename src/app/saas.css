@@ -7,7 +7,20 @@
 @media(max-width:520px) {
   /* Use fixed side insets instead of 100vw: Chromium includes the scrollbar gutter in 100vw,
      which can push centered dialogs beyond narrow viewports. */
-  .dialog-content { left:max(12px,env(safe-area-inset-left)); right:max(12px,env(safe-area-inset-right)); width:auto; max-width:560px; max-height:calc(100dvh - 24px); margin-inline:auto; padding:20px 16px; border-radius:10px; }
+  /* Explicitly constrain both horizontal edges. The generic intake modal has its own
+     width rule, so keep the viewport bounds authoritative at narrow sizes. */
+  .dialog-content,
+  .dialog-content.intake-modal {
+    left:max(12px,env(safe-area-inset-left)) !important;
+    right:max(12px,env(safe-area-inset-right)) !important;
+    width:auto !important;
+    max-width:none !important;
+    box-sizing:border-box !important;
+    max-height:calc(100dvh - 24px);
+    margin-inline:0 !important;
+    padding:20px 16px;
+    border-radius:10px;
+  }
   .dialog-content > .modal-actions,.dialog-content > .intake-actions { bottom:-1px; gap:8px; flex-wrap:wrap; }
   .dialog-content > .modal-actions > button,.dialog-content > .intake-actions > button { min-height:42px; flex:1 1 auto; }
   .modal-backdrop { place-items:start center; }
