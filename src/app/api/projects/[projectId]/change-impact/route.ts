@@ -103,8 +103,8 @@ export async function POST(request: Request, { params }: RouteContext) {
       details: { proposal_id: saved.id, source_blueprint_version: blueprint.version },
     });
     return NextResponse.json({ proposal: saved });
-  } catch {
-    return NextResponse.json({ error: "Change-impact assessment failed. Check AI Gateway configuration and retry." }, { status: 502 });
+  } catch (error) {
+    return NextResponse.json({ error: getAIErrorMessage(error, "change-impact") }, { status: 502 });
   } finally {
     await supabase.rpc("release_project_generation_lock", { p_project_id: projectId });
   }
