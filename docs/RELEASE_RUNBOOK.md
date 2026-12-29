@@ -6,10 +6,11 @@
 - [ ] Lint, typecheck, unit tests, production build, and Playwright Chromium tests pass. Record skipped tests explicitly.
 - [ ] The authenticated lifecycle, cross-user project/blueprint/handoff isolation, and private Storage object isolation suites pass against a dedicated non-production Supabase project.
 - [ ] The live AI evaluation suite passes its rubric with no critical failures.
-- [ ] Supabase security and performance checks have no unresolved critical findings; verify whether the current plan supports leaked-password protection (Supabase documents Pro and above). If unavailable on the current plan, record the accepted limitation rather than silently upgrading.
+- [ ] Supabase security and performance checks have no unresolved critical findings. Current Supabase organization is Free, so leaked-password protection (Pro+) and automatic daily backups/PITR are unavailable; do not upgrade without a cost decision. Keep this limitation explicit.
 - [ ] Production environment variable names and scopes are reviewed without exposing values. Preview credentials must not point to production data.
 - [ ] The latest database migration list matches the repository migrations. Apply schema changes through reviewed migrations, never ad hoc production SQL.
-- [ ] Supabase backup/restore availability and retention are confirmed for the active plan, and a restore procedure is tested before storing important customer data.
+- [ ] Configure regular encrypted off-site database exports with `supabase db dump`, retention and a tested restore into a separate project. The Free plan does not include automatic daily backups or PITR.
+- [ ] Back up `project-assets` Storage object contents separately; Supabase database backups do not include Storage files. Test at least one object restore.
 - [ ] Privacy policy, terms, support contact, signup/confirmation, password recovery, and deletion behavior are reviewed.
 
 ## Deploy and smoke-test
@@ -39,4 +40,9 @@
 
 ## Backup and recovery limitation
 
-The connected Supabase project inspection did not expose backup retention or point-in-time recovery status. Confirm the plan's backup capability in the Supabase Dashboard and perform a restore drill into a separate non-production project. Do not mark backup readiness complete based only on the existence of migration files.
+The connected `vikara` Supabase organization is on the Free plan. That plan does not include automatic database backups or database branching. Reconfirm the plan and backup retention in the Supabase Dashboard before release:
+
+- Supabase Free projects do not receive automatic database backups; Pro includes 7 days of daily backups and Team includes 14 days. See [Supabase database backups](https://supabase.com/docs/guides/platform/backups) and [pricing](https://supabase.com/pricing).
+- **Database backups do not include Storage object bytes.** They contain Storage metadata only. PromptForge must separately back up the private `project-assets` bucket and verify object restoration.
+- For the current Free plan, use the Supabase CLI to export the database regularly and store encrypted copies outside the repository. A separate staging project cannot be created as a database branch on this plan. Choose a private backup destination and retention period before enabling automation; never upload dumps or user files as public GitHub artifacts.
+- Test restoring both the database and Storage objects into a separate non-production project. Do not mark backup readiness complete based only on the existence of migration files or successful dump creation.

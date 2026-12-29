@@ -13,12 +13,12 @@ using (
   )
 );
 
-revoke insert, update, delete on public.project_generation_locks from PUBLIC, anon, authenticated;
+revoke all on table public.project_generation_locks from PUBLIC, anon, authenticated;
 grant select on public.project_generation_locks to authenticated;
 
 drop policy if exists "Users can reserve their own generation usage"
   on public.generation_usage_reservations;
-revoke insert on public.generation_usage_reservations from PUBLIC, anon, authenticated;
+revoke all on table public.generation_usage_reservations from PUBLIC, anon, authenticated;
 grant select on public.generation_usage_reservations to authenticated;
 
 create or replace function public.acquire_project_generation_lock(
