@@ -40,7 +40,7 @@
 
 ## Backup and recovery limitation
 
-The connected `vikara` Supabase organization is on the Free plan. That plan does not include automatic database backups or PITR, and low-activity projects can be paused after seven days. A separate non-production Supabase project is not yet configured; verify the Free-plan project limit and any compute costs before provisioning one:
+The connected `vikara` Supabase organization is on the Free plan. That plan does not include automatic database backups or PITR, and low-activity projects can be paused after seven days. A separate non-production Supabase project is not yet configured. At audit time, the organization already has two active projects (`promptforger` and `ai-social-engine`), filling the default Free-plan limit of two active projects; creating staging requires freeing a project slot or changing plans. Do not pause either project without approval. See [Free project limits](https://supabase.com/docs/guides/platform/project-transfer/requirements#free-project-limit):
 
 - Supabase Free projects do not receive automatic database backups and may pause after seven days of low activity; Pro projects are not automatically paused and include 7 days of daily backups, while Team includes 14 days. See [Supabase database backups](https://supabase.com/docs/guides/platform/backups) and [pricing](https://supabase.com/pricing).
 - **Database backups do not include Storage object bytes.** They contain Storage metadata only. PromptForge must separately back up the private `project-assets` bucket and verify object restoration.
