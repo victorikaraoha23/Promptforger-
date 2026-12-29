@@ -40,9 +40,9 @@
 
 ## Backup and recovery limitation
 
-The connected `vikara` Supabase organization is on the Free plan. That plan does not include automatic database backups or database branching. Reconfirm the plan and backup retention in the Supabase Dashboard before release:
+The connected `vikara` Supabase organization is on the Free plan. That plan does not include automatic database backups or PITR. A separate non-production Supabase project is not yet configured; verify the Free-plan project limit and any compute costs before provisioning one:
 
 - Supabase Free projects do not receive automatic database backups; Pro includes 7 days of daily backups and Team includes 14 days. See [Supabase database backups](https://supabase.com/docs/guides/platform/backups) and [pricing](https://supabase.com/pricing).
 - **Database backups do not include Storage object bytes.** They contain Storage metadata only. PromptForge must separately back up the private `project-assets` bucket and verify object restoration.
-- For the current Free plan, use the Supabase CLI to export the database regularly and store encrypted copies outside the repository. A separate staging project cannot be created as a database branch on this plan. Choose a private backup destination and retention period before enabling automation; never upload dumps or user files as public GitHub artifacts.
+- For the current Free plan, use the Supabase CLI to export the database regularly and store encrypted copies outside the repository. A separate staging project is not yet configured; do not run destructive tests against production. Choose a private backup destination and retention period before enabling automation; never upload dumps or user files as public GitHub artifacts.
 - Test restoring both the database and Storage objects into a separate non-production project. Do not mark backup readiness complete based only on the existence of migration files or successful dump creation.
