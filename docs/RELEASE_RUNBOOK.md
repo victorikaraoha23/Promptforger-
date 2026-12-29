@@ -4,9 +4,9 @@
 
 - [ ] The release commit is on `main`; the matching Vercel production deployment is `READY`.
 - [ ] Lint, typecheck, unit tests, production build, and Playwright Chromium tests pass. Record skipped tests explicitly.
-- [ ] The authenticated lifecycle and cross-user authorization suites pass against a dedicated non-production Supabase project.
+- [ ] The authenticated lifecycle, cross-user project/blueprint/handoff isolation, and private Storage object isolation suites pass against a dedicated non-production Supabase project.
 - [ ] The live AI evaluation suite passes its rubric with no critical failures.
-- [ ] Supabase security and performance checks have no unresolved critical findings; leaked-password protection is enabled.
+- [ ] Supabase security and performance checks have no unresolved critical findings; verify whether the current plan supports leaked-password protection (Supabase documents Pro and above). If unavailable on the current plan, record the accepted limitation rather than silently upgrading.
 - [ ] Production environment variable names and scopes are reviewed without exposing values. Preview credentials must not point to production data.
 - [ ] The latest database migration list matches the repository migrations. Apply schema changes through reviewed migrations, never ad hoc production SQL.
 - [ ] Supabase backup/restore availability and retention are confirmed for the active plan, and a restore procedure is tested before storing important customer data.
