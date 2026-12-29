@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { extractProjectSources, redactSensitiveText } from "@/lib/project-sources";
 import { buildConsultationPrompt, consultationModelOutputSchema, consultationOutputSchema, reconcileOpenQuestions, type ConsultationProposal } from "@/lib/ai/consultation";
 import { generateStructuredObject } from "@/lib/ai/structured-output";
+import { fetchPublicGitHubReadme } from "@/lib/github/readme";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -89,7 +90,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
 
     const sources = await extractProjectSources(supabase, user.id, projectId);
-    const githubContext = project.github_url ? await fetchPublicReadme(project.github_url) : "";
+    const githubContext = project.github_url ? await fetchPublicGitHubReadme(project.github_url, { maxCharacters: 12000 }) : "";
     const requirementContext = (requirements ?? []).map((item) => `- ${item.title} [${item.category}, ${item.priority}, ${item.status}]: ${item.description}\n  Acceptance criteria: ${item.acceptance_criteria}`).join("\n");
     const visualSources = sources.images.map((image) => `VISUAL SOURCE: ${image.name} (${image.mediaType}); inspect its actual visual content before making recommendations.`).join("\n");
     const sourceContext = redactSensitiveText([sources.text, githubContext, requirementContext ? `CURRENT APPROVED REQUIREMENTS\n${requirementContext}` : "", visualSources].filter(Boolean).join("\n\n")).slice(0, 24_000);
@@ -176,22 +177,4 @@ export async function POST(request: Request, { params }: RouteContext) {
   } finally {
     await supabase.rpc("release_project_generation_lock", { p_project_id: projectId });
   }
-}
-
-async function fetchPublicReadme(repositoryUrl: string): Promise<string> {
-  let url: URL;
-  try { url = new URL(repositoryUrl); } catch { return ""; }
-  if (url.hostname !== "github.com") return "";
-  const segments = url.pathname.split("/").filter(Boolean);
-  if (segments.length < 2) return "";
-  const [owner, repository] = segments;
-  if (!/^[a-zA-Z0-9_.-]{1,100}$/.test(owner) || !/^[a-zA-Z0-9_.-]{1,100}$/.test(repository)) return "";
-  try {
-    const response = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository.replace(/\.git$/, ""))}/readme`, {
-      headers: { Accept: "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28" },
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!response.ok) return "";
-    return (await response.text()).slice(0, 12_000);
-  } catch { return ""; }
 }
