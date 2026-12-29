@@ -45,7 +45,7 @@ The connected PromptForge Supabase project was inspected read-only. All 16 appli
 
 ### Outstanding security action
 
-- **Warning — leaked password protection disabled.** Supabase documents this feature as available on the Pro Plan and above ([password security](https://supabase.com/docs/guides/auth/password-security)). Verify the project's plan first. If the current plan does not include it, do not upgrade solely for this setting without a cost decision; retain strong minimum password requirements and rate limits, and record the accepted limitation. If eligible, enable it in the project's Auth password/security settings and recheck it. The connected database-management actions do not expose this Auth setting.
+- **Warning — leaked password protection unavailable on the current plan.** The connected `vikara` Supabase organization is on the Free plan; Supabase makes leaked-password protection available only on Pro and above ([password security](https://supabase.com/docs/guides/auth/password-security)). Do not upgrade solely for this setting without a cost decision. Keep the strongest password-length/character requirements available on Free and document the limitation. If the plan changes, enable leaked-password protection in Auth settings and recheck it.
 - Cross-user access tests remain a release gate. The existing unauthenticated API tests do not prove that one authenticated user cannot access another user's project.
 - The configured npm audit endpoint initially returned HTTP 405. Re-running both `npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org` and the full `npm audit --audit-level=high --registry=https://registry.npmjs.org` completed successfully with **zero reported vulnerabilities**.
 
