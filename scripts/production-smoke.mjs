@@ -1,7 +1,7 @@
 const baseUrl = process.env.PROMPTFORGE_PRODUCTION_URL || "https://promptforger-alpha.vercel.app";
 const parsedBaseUrl = new URL(baseUrl);
-if (parsedBaseUrl.protocol !== "https:") {
-  throw new Error("Production smoke tests require an HTTPS base URL.");
+if (parsedBaseUrl.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(parsedBaseUrl.hostname)) {
+  throw new Error("Production smoke tests require HTTPS (HTTP is allowed only for local loopback testing).");
 }
 
 const pages = [
@@ -31,6 +31,30 @@ for (const [path, expectedContent] of pages) {
   }
   console.log(`PASS ${path} — HTTP 200 and expected page content`);
 }
+
+const favicon = await fetch(new URL("/favicon.ico", parsedBaseUrl), {
+  redirect: "manual",
+  signal: AbortSignal.timeout(10_000),
+  headers: { "user-agent": "PromptForge-production-smoke/1.0" },
+});
+if (favicon.status !== 200 || !(favicon.headers.get("content-type") || "").includes("image/x-icon")) {
+  throw new Error(`/favicon.ico returned HTTP ${favicon.status} or an unexpected content type.`);
+}
+const faviconBytes = new Uint8Array(await favicon.arrayBuffer());
+if (faviconBytes.length < 22 || faviconBytes[0] !== 0 || faviconBytes[1] !== 0 || faviconBytes[2] !== 1 || faviconBytes[3] !== 0) {
+  throw new Error("/favicon.ico did not return a valid ICO container.");
+}
+console.log("PASS /favicon.ico — valid ICO asset");
+
+const workspace = await fetch(new URL("/app", parsedBaseUrl), {
+  redirect: "manual",
+  signal: AbortSignal.timeout(10_000),
+  headers: { "user-agent": "PromptForge-production-smoke/1.0" },
+});
+if (workspace.status !== 307 || !workspace.headers.get("location")?.includes("/login")) {
+  throw new Error(`/app returned HTTP ${workspace.status} without the expected login redirect.`);
+}
+console.log("PASS /app — unauthenticated workspace redirects to login");
 
 const protectedRequests = [
   ["POST", "/api/projects/not-a-project/generate", { stage: "discovery" }],
