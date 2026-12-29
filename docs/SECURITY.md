@@ -37,3 +37,23 @@
 - Establish data export and deletion workflows before paid launch.
 
 This is a baseline, not a completed security audit.
+
+
+## Production audit snapshot — 2026-12-29
+
+The connected PromptForge Supabase project was inspected read-only. All 16 application tables in `public` had row-level security enabled, and their policies were scoped to the authenticated owner and/or the owning project. The `project-assets` storage bucket is private (`public = false`), has a 25 MiB per-object limit, and allowlists document, text, code, and image MIME types. API route handlers were statically reviewed for authenticated-user checks and owner-scoped project queries; this is not a substitute for cross-account integration tests.
+
+### Outstanding security action
+
+- **Warning — leaked password protection disabled.** Supabase documents this feature as available on the Pro Plan and above. Verify the project's plan first. If the current plan does not include it, do not upgrade solely for this setting without a cost decision; retain strong minimum password requirements and rate limits, and record the accepted limitation. If eligible, enable it in the project's Auth password/security settings and recheck it. The connected database-management actions do not expose this Auth setting.
+- Cross-user access tests remain a release gate. The existing unauthenticated API tests do not prove that one authenticated user cannot access another user's project.
+- The configured npm audit endpoint initially returned HTTP 405. Re-running both production-only and full dependency audits against `https://registry.npmjs.org` completed successfully with zero reported vulnerabilities at the high severity threshold.
+
+The private `project-assets` bucket has SELECT, UPDATE, and DELETE policies scoped to the authenticated user's UID folder. Its INSERT policy additionally requires an active upload lock for a project owned by that user. This is a static policy review; a two-account private-object download test remains outstanding.
+
+The database linter also reported one unindexed nullable foreign key on `project_roadmap_archives.roadmap_analysis_id`; a partial index is included in the release-hardening branch. Unused-index warnings are not treated as defects until representative production usage demonstrates they are unnecessary.
+
+
+### Additional database hardening finding
+
+The live policy/grant inspection found that authenticated clients could directly insert, update, or delete their own `project_generation_locks` rows, and directly insert their own `generation_usage_reservations`. This was needed by the original invoker RPC design, but it also allowed a client to remove its own active lock or bypass the reservation RPC's intended write boundary. The hardening migration changes those RPCs to narrowly scoped `SECURITY DEFINER` functions with an empty search path, removes direct client write grants, and keeps owner-scoped reads. The authenticated lifecycle E2E test now attempts both forbidden direct inserts. This migration must pass staging integration tests before it is applied to production.
