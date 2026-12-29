@@ -7,6 +7,7 @@ import { extractProjectSources, redactSensitiveText } from "@/lib/project-source
 import { roadmapSchema, type ArchitectureOutput, type DiscoveryOutput } from "@/lib/ai/schemas";
 import { buildRoadmapTaskPayload, type RoadmapTaskPayload } from "@/lib/ai/roadmap-payload";
 import { evaluateRoadmapQuality } from "@/lib/ai/roadmap-quality";
+import { fetchPublicGitHubReadme } from "@/lib/github/readme";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -55,7 +56,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   try {
     const sources = await extractProjectSources(supabase, user.id, projectId);
-    const githubContext = projectForGeneration.github_url ? await fetchPublicReadme(projectForGeneration.github_url) : "";
+    const githubContext = projectForGeneration.github_url ? await fetchPublicGitHubReadme(projectForGeneration.github_url, { maxCharacters: 24000 }) : "";
     const sourceContext = redactSensitiveText([sources.text, githubContext].filter(Boolean).join("\n\n")).slice(0, 65_000);
     const safeProjectDescription = redactSensitiveText(projectForGeneration.description ?? "");
     const { data: requirements, error: requirementsError } = await supabase.from("requirements")
@@ -137,25 +138,5 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
   } finally {
     await supabase.rpc("release_project_generation_lock", { p_project_id: projectId });
-  }
-}
-
-async function fetchPublicReadme(repositoryUrl: string): Promise<string> {
-  let url: URL;
-  try { url = new URL(repositoryUrl); } catch { return ""; }
-  if (url.hostname !== "github.com") return "";
-  const segments = url.pathname.split("/").filter(Boolean);
-  if (segments.length < 2) return "";
-  const [owner, repository] = segments;
-  if (!/^[a-zA-Z0-9_.-]{1,100}$/.test(owner) || !/^[a-zA-Z0-9_.-]{1,100}$/.test(repository)) return "";
-  try {
-    const response = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository.replace(/\.git$/, ""))}/readme`, {
-      headers: { Accept: "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28" },
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!response.ok) return "";
-    return (await response.text()).slice(0, 24_000);
-  } catch {
-    return "";
   }
 }
