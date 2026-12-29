@@ -9,6 +9,13 @@ const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const authenticatedE2EConfigured = Boolean(
   email && password && supabaseUrl && supabaseKey && supabaseUrl !== "https://example.supabase.co",
 );
+const productionSupabaseHost = "fxuyaarkwmhbyhtjrfor.supabase.co";
+if (
+  authenticatedE2EConfigured
+  && new URL(supabaseUrl!).hostname === productionSupabaseHost
+) {
+  throw new Error("Authenticated E2E tests are destructive and must never target the production Supabase project.");
+}
 
 async function signIn(page: import("@playwright/test").Page, userEmail = email!, userPassword = password!) {
   await page.goto("/login");
