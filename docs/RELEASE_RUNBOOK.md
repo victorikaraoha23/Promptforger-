@@ -39,4 +39,9 @@
 
 ## Backup and recovery limitation
 
-The connected Supabase project inspection did not expose backup retention or point-in-time recovery status. Confirm the plan's backup capability in the Supabase Dashboard and perform a restore drill into a separate non-production project. Do not mark backup readiness complete based only on the existence of migration files.
+The connected Supabase project inspection did not expose its billing plan or backup retention. Verify these in the Supabase Dashboard before release:
+
+- Supabase Free projects do not receive automatic database backups; Pro includes 7 days of daily backups and Team includes 14 days. See [Supabase database backups](https://supabase.com/docs/guides/platform/backups) and [pricing](https://supabase.com/pricing).
+- **Database backups do not include Storage object bytes.** They contain Storage metadata only. PromptForge must separately back up the private `project-assets` bucket and verify object restoration.
+- If the project is on Free, use the Supabase CLI to export the database regularly and store encrypted copies outside the repository. Choose a private backup destination and retention period before enabling automation; never upload dumps or user files as public GitHub artifacts.
+- Test restoring both the database and Storage objects into a separate non-production project. Do not mark backup readiness complete based only on the existence of migration files or successful dump creation.
