@@ -234,13 +234,13 @@ test.describe("authenticated project lifecycle", () => {
       const [projectsResponse, blueprintsResponse, handoffResponse] = await Promise.all([
         secondPage.request.get(`${supabaseUrl}/rest/v1/projects?select=id&id=eq.${ownerRecords.projectId}`, { headers: secondHeaders }),
         secondPage.request.get(`${supabaseUrl}/rest/v1/project_blueprints?select=id&project_id=eq.${ownerRecords.projectId}`, { headers: secondHeaders }),
-        secondPage.goto(`/api/projects/${ownerRecords.projectId}/handoff`),
+        secondPage.request.get(`/api/projects/${ownerRecords.projectId}/handoff`),
       ]);
       expect(projectsResponse.ok()).toBeTruthy();
       expect(blueprintsResponse.ok()).toBeTruthy();
       expect(await projectsResponse.json()).toEqual([]);
       expect(await blueprintsResponse.json()).toEqual([]);
-      expect(handoffResponse?.status()).toBe(404);
+      expect(handoffResponse.status()).toBe(404);
     } finally {
       if (projectCreationAttempted) {
         await ownerPage.goto("/app").catch(() => undefined);
