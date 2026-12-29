@@ -1,0 +1,47 @@
+# PromptForge release and operations runbook
+
+## Release prerequisites
+
+- [ ] The release commit is on `main`; the matching Vercel production deployment is `READY`.
+- [ ] Lint, typecheck, unit tests, production build, and Playwright Chromium tests pass. Record skipped tests explicitly.
+- [ ] The authenticated lifecycle, cross-user project/blueprint/handoff isolation, and private Storage object isolation suites pass against a dedicated non-production Supabase project.
+- [ ] The live AI evaluation suite passes its rubric with no critical failures.
+- [ ] Supabase security and performance checks have no unresolved critical findings; verify whether the current plan supports leaked-password protection (Supabase documents Pro and above). If unavailable on the current plan, record the accepted limitation rather than silently upgrading.
+- [ ] Production environment variable names and scopes are reviewed without exposing values. Preview credentials must not point to production data.
+- [ ] The latest database migration list matches the repository migrations. Apply schema changes through reviewed migrations, never ad hoc production SQL.
+- [ ] Supabase backup/restore availability and retention are confirmed for the active plan, and a restore procedure is tested before storing important customer data.
+- [ ] Privacy policy, terms, support contact, signup/confirmation, password recovery, and deletion behavior are reviewed.
+
+## Deploy and smoke-test
+
+1. Merge only an approved pull request after required CI checks pass.
+2. Confirm Vercel deployed the exact `main` commit and the deployment is `READY`.
+3. Check the landing page, login page, unauthenticated workspace redirect, and core static pages.
+4. Verify sign-in and password recovery using a designated test account.
+5. Verify one complete project workflow in staging: consultation, blueprint approval, build package, task update, reload, export, and a change-impact review.
+6. Confirm no unexpected client errors, failed API requests, or sensitive data in browser or server logs.
+
+## Monitoring
+
+- The scheduled `Production smoke checks` GitHub Action checks public pages and unauthenticated API boundaries daily; run it manually after each production release.
+- Use Vercel deployment status and Runtime Errors/Runtime Logs for application failures. Review the latest 24-hour error clusters after a release and investigate new errors by route and deployment.
+- Use Supabase Auth, Postgres, and Storage logs for authentication failures, query errors, and upload/download failures.
+- Track AI request failures, timeouts, rate limits, usage reservations, and unexpected cost changes. Do not log prompts, uploaded source contents, credentials, or access tokens by default.
+- Until alerting is explicitly configured and tested, monitoring is a manual release check—not an assumed notification system.
+
+## Rollback
+
+1. Stop further releases and identify the last known-good production deployment.
+2. Use Vercel's deployment rollback/alias rollback to restore that deployment; do not force-push or rewrite Git history.
+3. If the release included a database migration, do not assume a code rollback reverses it. Prefer forward-compatible migrations; prepare and review a separate corrective migration if needed.
+4. Verify login, project reads, project writes, and AI request behavior after rollback.
+5. Record the incident, affected deployment, symptoms, mitigation, and follow-up tests.
+
+## Backup and recovery limitation
+
+The connected `vikara` Supabase organization is on the Free plan. That plan does not include automatic database backups or database branching. Reconfirm the plan and backup retention in the Supabase Dashboard before release:
+
+- Supabase Free projects do not receive automatic database backups; Pro includes 7 days of daily backups and Team includes 14 days. See [Supabase database backups](https://supabase.com/docs/guides/platform/backups) and [pricing](https://supabase.com/pricing).
+- **Database backups do not include Storage object bytes.** They contain Storage metadata only. PromptForge must separately back up the private `project-assets` bucket and verify object restoration.
+- For the current Free plan, use the Supabase CLI to export the database regularly and store encrypted copies outside the repository. A separate staging project cannot be created as a database branch on this plan. Choose a private backup destination and retention period before enabling automation; never upload dumps or user files as public GitHub artifacts.
+- Test restoring both the database and Storage objects into a separate non-production project. Do not mark backup readiness complete based only on the existence of migration files or successful dump creation.

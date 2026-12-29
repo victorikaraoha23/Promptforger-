@@ -55,19 +55,19 @@ const roadmap: RoadmapOutput = {
     {
       key: "approve-product-discovery", phaseKey: "project-foundation", title: "Review and approve product discovery", description: "Present users, workflows, requirements, assumptions, and open questions for owner review.", priority: "Must",
       acceptanceCriteria: ["Discovery is stored as a versioned artifact.", "Approval is required before architecture generation."],
-      verification: "Generate discovery, reload it, approve it, and confirm the architecture action becomes available.", dependsOn: ["persist-project-context"],
+      verification: "Run the authenticated lifecycle test; assert the approved discovery remains visible after reload and architecture generation is enabled only for its current version.", dependsOn: ["persist-project-context"],
       prompt: "Implement the discovery review and approval flow. Validate version ownership and approval state on the server; add tests for missing and stale approvals.",
     },
     {
       key: "approve-system-architecture", phaseKey: "delivery-workflow", title: "Approve a maintainable system architecture", description: "Generate a scoped architecture from the latest approved discovery and persist the review decision.", priority: "Must",
       acceptanceCriteria: ["Architecture records the discovery version it was based on.", "A stale or unapproved discovery cannot authorize roadmap generation."],
-      verification: "Approve discovery, generate architecture, approve it, then verify the architecture references the latest discovery version.", dependsOn: ["approve-product-discovery"],
+      verification: "Run the authenticated lifecycle test; assert the approved architecture references the latest discovery version and a stale discovery cannot authorize roadmap generation.", dependsOn: ["approve-product-discovery"],
       prompt: "Implement architecture generation and approval using the approved discovery version. Preserve server-side validation and add stale-version regression tests.",
     },
     {
       key: "generate-build-roadmap", phaseKey: "delivery-workflow", title: "Generate a dependency-aware build roadmap", description: "Create ordered phases and atomic tasks with acceptance criteria, verification steps, dependencies, and coding prompts.", priority: "Must",
       acceptanceCriteria: ["Roadmap tasks are persisted with valid dependency references.", "The implementation plan can be exported as Markdown."],
-      verification: "Generate the roadmap, inspect task dependencies, update one task status, and download the Markdown plan.", dependsOn: ["approve-system-architecture"],
+      verification: "Run the authenticated lifecycle test; assert every dependency key resolves, the dependency graph is acyclic, task status persists after reload, and the Markdown export contains the task prompts.", dependsOn: ["approve-system-architecture"],
       prompt: "Implement dependency-aware roadmap persistence and Markdown export. Validate unique task keys, phase references, and acyclic dependencies before committing any tasks.",
     },
   ],
