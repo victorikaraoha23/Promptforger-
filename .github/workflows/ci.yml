@@ -52,8 +52,10 @@ jobs:
       - name: Build application
         run: npm run build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          # Next.js embeds NEXT_PUBLIC_* values at build time. Use the same isolated
+          # non-production target as the browser tests, never the general prod vars.
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.E2E_SUPABASE_URL || 'https://example.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.E2E_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_ci_placeholder' }}
       - name: Run browser tests
         run: npm run test:e2e
         env:
