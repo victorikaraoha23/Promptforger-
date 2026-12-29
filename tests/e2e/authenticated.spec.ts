@@ -213,7 +213,21 @@ test.describe("authenticated project lifecycle", () => {
       projectCreationAttempted = true;
       await ownerPage.getByRole("button", { name: /create workspace/i }).click();
       await expect(ownerPage.getByRole("heading", { name: projectName })).toBeVisible();
+
+      await ownerPage.getByRole("button", { name: "Define product", exact: true }).click();
+      await expect(ownerPage.getByRole("heading", { name: "Bring the idea. We’ll work out the build." })).toBeVisible();
+      await ownerPage.getByLabel("Continue the conversation").fill(
+        "Create a small private project workspace with clear ownership boundaries and a focused first release.",
+      );
+      await ownerPage.getByRole("button", { name: /^send$/i }).click();
+      await expect(ownerPage.getByText("A simple modular web application")).toBeVisible({ timeout: 30_000 });
+      await expect(ownerPage.getByText("Ready for your review")).toBeVisible();
+      await ownerPage.getByRole("button", { name: "Approve & continue" }).click();
+      await expect(ownerPage.getByRole("button", { name: "Generate implementation plan", exact: true })).toBeVisible();
+
       const ownerRecords = await readProjectRecords(ownerPage, projectName);
+      expect(ownerRecords.blueprints).toHaveLength(1);
+      expect(ownerRecords.blueprints[0].approved_at).toBeTruthy();
 
       await signIn(secondPage, secondEmail!, secondPassword!);
       const secondHeaders = await getSessionHeaders(secondPage);
