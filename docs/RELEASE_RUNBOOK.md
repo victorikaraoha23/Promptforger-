@@ -7,7 +7,7 @@
 - [ ] The authenticated lifecycle, cross-user project/blueprint/handoff isolation, and private Storage object isolation suites pass against a dedicated non-production Supabase project.
 - [ ] The live AI evaluation suite passes its rubric with no critical failures.
 - [ ] Supabase security and performance checks have no unresolved critical findings. Current Supabase organization is Free, so leaked-password protection (Pro+) and automatic daily backups/PITR are unavailable; do not upgrade without a cost decision. Keep this limitation explicit.
-- [ ] Production environment variable names and scopes are reviewed without exposing values. Preview credentials must not point to production data.
+- [ ] Production environment variable names and scopes are reviewed without exposing values. **Current blocker:** Vercel Preview and Development Supabase URL/key targets point to the production project. Provision a non-production Supabase project and update Preview/Development credentials plus the staging Auth redirect origin before enabling authenticated CI or sharing previews outside the trusted team.
 - [ ] The latest database migration list matches the repository migrations. Apply schema changes through reviewed migrations, never ad hoc production SQL.
 - [ ] Configure regular encrypted off-site database exports with `supabase db dump`, retention and a tested restore into a separate project. The Free plan does not include automatic daily backups or PITR.
 - [ ] Back up `project-assets` Storage object contents separately; Supabase database backups do not include Storage files. Test at least one object restore.
