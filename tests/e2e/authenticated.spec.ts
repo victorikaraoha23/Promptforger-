@@ -20,7 +20,7 @@ if (
 async function signIn(page: import("@playwright/test").Page, userEmail = email!, userPassword = password!) {
   await page.goto("/login");
   await page.getByLabel("Email address").fill(userEmail);
-  await page.getByLabel("Password").fill(userPassword);
+  await page.getByRole("textbox", { name: "Password" }).fill(userPassword);
   await page.getByRole("button", { name: /^sign in/i }).click();
   await expect(page).toHaveURL(/\/app(?:\?.*)?$/);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
