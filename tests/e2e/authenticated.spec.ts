@@ -180,7 +180,7 @@ test.describe("authenticated project lifecycle", () => {
     } finally {
       if (projectCreationAttempted) {
         await page.goto("/app").catch(() => undefined);
-        await page.getByRole("button", { name: /^Projects(?:\\s+\\d+)?$/ }).click({ timeout: 5_000 }).catch(() => undefined);
+        await page.getByRole("button", { name: /^Projects(?:\s+\d+)?$/ }).click({ timeout: 5_000 }).catch(() => undefined);
         const trashButton = page.getByRole("button", { name: `Move ${projectName} to Trash` });
         if (await trashButton.count().catch(() => 0)) {
           await trashButton.click().catch(() => undefined);
@@ -251,7 +251,7 @@ test.describe("authenticated project lifecycle", () => {
     } finally {
       if (projectCreationAttempted) {
         await ownerPage.goto("/app").catch(() => undefined);
-        await ownerPage.getByRole("button", { name: /^Projects(?:\\s+\\d+)?$/ }).click({ timeout: 5_000 }).catch(() => undefined);
+        await ownerPage.getByRole("button", { name: /^Projects(?:\s+\d+)?$/ }).click({ timeout: 5_000 }).catch(() => undefined);
         const trashButton = ownerPage.getByRole("button", { name: `Move ${projectName} to Trash` });
         if (await trashButton.count().catch(() => 0)) {
           await trashButton.click().catch(() => undefined);
