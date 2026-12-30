@@ -142,4 +142,3 @@ begin
   return jsonb_build_object('task',to_jsonb(v_task),'progress',v_progress,'completedTasks',v_completed,'totalTasks',v_total);
 end;
 $$;
-revoke all on function public.sync_project_progress_from_tasks() from public, anon;
