@@ -273,6 +273,11 @@ test.describe("authenticated project lifecycle", () => {
 
       await signIn(secondPage, secondEmail!, secondPassword!);
       const secondHeaders = await getSessionHeaders(secondPage);
+      const crossOwnerLockRpc = await secondPage.request.post(
+        `${supabaseUrl}/rest/v1/rpc/acquire_project_generation_lock`,
+        { headers: secondHeaders, data: { p_project_id: ownerRecords.projectId, p_operation: "workflow" } },
+      );
+      expect([400, 403, 404]).toContain(crossOwnerLockRpc.status());
       const secondStorageObjectUrl = `${supabaseUrl}/storage/v1/object/project-assets/${storagePath!.split("/").map(encodeURIComponent).join("/")}`;
       const [projectsResponse, blueprintsResponse, handoffResponse, storageDownload] = await Promise.all([
         secondPage.request.get(`${supabaseUrl}/rest/v1/projects?select=id&id=eq.${ownerRecords.projectId}`, { headers: secondHeaders }),
