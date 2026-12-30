@@ -80,7 +80,7 @@ jobs:
             exit 1
           fi
 
-          supabase migration list
+          supabase migration list --local
       - name: Provision disposable authenticated test users
         run: |
           set -a
