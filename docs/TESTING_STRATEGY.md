@@ -21,7 +21,7 @@ CI runs dependency installation, lint, type checking, unit tests, a production b
 
 GitHub Actions uses an ephemeral Supabase stack started by the Supabase CLI on the hosted runner. The workflow does not connect to any hosted Supabase project and requires no Supabase repository variables, test-account secrets, or paid database branches.
 
-The workflow initializes the local CLI configuration at runtime, starts only the services required by the app (Postgres, Auth, Storage, Kong, and PostgREST), and applies the repository migrations. It creates two confirmed, disposable Auth users through the local Auth admin API. Their credentials are generated per workflow run, passed to Playwright through the runner's temporary environment, and never stored as repository secrets. The local service-role key is used only in the provisioning step and is not persisted to later workflow steps.
+The workflow initializes the local CLI configuration at runtime, overrides the generated project ID with a stable DNS-safe identifier for Docker service discovery, starts the default local Supabase service stack, and applies the repository migrations. It creates two confirmed, disposable Auth users through the local Auth admin API. Their credentials are generated per workflow run, passed to Playwright through the runner's temporary environment, and never stored as repository secrets. The local service-role key is used only in the provisioning step and is not persisted to later workflow steps.
 
 The application is built against the local stack because Next.js embeds `NEXT_PUBLIC_*` values at build time. The same local URL and publishable key are supplied to the Playwright web server. The stack is stopped and its data volumes are deleted even when tests fail.
 
