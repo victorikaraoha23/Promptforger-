@@ -22,6 +22,25 @@ test("login screen exposes accessible sign-in controls", async ({ page }) => {
   await expect(page.getByRole("button", { name: /sign in/i })).toBeVisible();
 });
 
+test("browser security headers use a nonce CSP and retain baseline protections", async ({ page }) => {
+  const response = await page.goto("/login");
+  expect(response).not.toBeNull();
+  const headers = response!.headers();
+  const csp = headers["content-security-policy"] ?? "";
+  const supabaseOrigin = new URL(
+    process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://example.supabase.co"
+  ).origin;
+
+  expect(csp).toContain("script-src 'self' 'nonce-");
+  expect(csp).toContain("'strict-dynamic'");
+  expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+  expect(csp).toContain(`connect-src 'self' ${supabaseOrigin}`);
+  expect(csp).toContain(`img-src 'self' data: blob: ${supabaseOrigin}`);
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+});
+
 test("workspace redirects unauthenticated visitors to login", async ({ page }) => {
   await page.goto("/app");
   await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
