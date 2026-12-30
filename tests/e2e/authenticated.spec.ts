@@ -253,12 +253,12 @@ test.describe("authenticated project lifecycle", () => {
 
       await signIn(secondPage, secondEmail!, secondPassword!);
       const secondHeaders = await getSessionHeaders(secondPage);
-      const storageObjectUrl = `${supabaseUrl}/storage/v1/object/project-assets/${storagePath!.split("/").map(encodeURIComponent).join("/")}`;
+      const secondStorageObjectUrl = `${supabaseUrl}/storage/v1/object/project-assets/${storagePath!.split("/").map(encodeURIComponent).join("/")}`;
       const [projectsResponse, blueprintsResponse, handoffResponse, storageDownload] = await Promise.all([
         secondPage.request.get(`${supabaseUrl}/rest/v1/projects?select=id&id=eq.${ownerRecords.projectId}`, { headers: secondHeaders }),
         secondPage.request.get(`${supabaseUrl}/rest/v1/project_blueprints?select=id&project_id=eq.${ownerRecords.projectId}`, { headers: secondHeaders }),
         secondPage.request.get(`/api/projects/${ownerRecords.projectId}/handoff`),
-        secondPage.request.get(storageObjectUrl, { headers: secondHeaders }),
+        secondPage.request.get(secondStorageObjectUrl, { headers: secondHeaders }),
       ]);
       expect(projectsResponse.ok()).toBeTruthy();
       expect(blueprintsResponse.ok()).toBeTruthy();
