@@ -27,10 +27,14 @@ test("browser security headers use a nonce CSP and retain baseline protections",
   expect(response).not.toBeNull();
   const headers = response!.headers();
   const csp = headers["content-security-policy"] ?? "";
+  const html = await response!.text();
   const supabaseOrigin = new URL(
     process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://example.supabase.co"
   ).origin;
 
+  const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
+  expect(nonce).toBeTruthy();
+  expect(html).toContain(`nonce="${nonce}"`);
   expect(csp).toContain("script-src 'self' 'nonce-");
   expect(csp).toContain("'strict-dynamic'");
   expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
