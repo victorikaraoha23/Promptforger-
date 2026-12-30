@@ -203,6 +203,8 @@ test.describe("authenticated project lifecycle", () => {
     const secondPage = await secondContext.newPage();
     const projectName = `PromptForge isolation ${Date.now()}`;
     let projectCreationAttempted = false;
+    let ownerHeaders: Record<string, string> | null = null;
+    let storagePath: string | null = null;
     ownerPage.on("dialog", (dialog) => dialog.type() === "prompt" ? dialog.accept(projectName) : dialog.accept());
 
     try {
@@ -233,22 +235,44 @@ test.describe("authenticated project lifecycle", () => {
       await expect(ownerPage.getByRole("button", { name: "Generate implementation plan", exact: true })).toBeVisible();
 
       const ownerRecords = await readProjectRecords(ownerPage, projectName);
+      ownerHeaders = ownerRecords.headers;
       expect(ownerRecords.blueprints).toHaveLength(1);
+
+      // Verify the private Storage bucket enforces the same owner boundary as
+      // project records. The object path follows the production upload format.
+      storagePath = `${ownerRecords.ownerId}/${ownerRecords.projectId}/e2e-storage-isolation.txt`;
+      const storageObjectUrl = `${supabaseUrl}/storage/v1/object/project-assets/${storagePath.split("/").map(encodeURIComponent).join("/")}`;
+      const uploadResponse = await ownerPage.request.post(storageObjectUrl, {
+        headers: { ...ownerRecords.headers, "content-type": "text/plain", "x-upsert": "false" },
+        data: "private storage isolation regression fixture",
+      });
+      expect(uploadResponse.ok(), "Owner should be able to upload a private project asset").toBeTruthy();
+      const ownerDownload = await ownerPage.request.get(storageObjectUrl, { headers: ownerRecords.headers });
+      expect(ownerDownload.status(), "Owner should be able to download their private project asset").toBe(200);
       expect(ownerRecords.blueprints[0].approved_at).toBeTruthy();
 
       await signIn(secondPage, secondEmail!, secondPassword!);
       const secondHeaders = await getSessionHeaders(secondPage);
-      const [projectsResponse, blueprintsResponse, handoffResponse] = await Promise.all([
+      const storageObjectUrl = `${supabaseUrl}/storage/v1/object/project-assets/${storagePath!.split("/").map(encodeURIComponent).join("/")}`;
+      const [projectsResponse, blueprintsResponse, handoffResponse, storageDownload] = await Promise.all([
         secondPage.request.get(`${supabaseUrl}/rest/v1/projects?select=id&id=eq.${ownerRecords.projectId}`, { headers: secondHeaders }),
         secondPage.request.get(`${supabaseUrl}/rest/v1/project_blueprints?select=id&project_id=eq.${ownerRecords.projectId}`, { headers: secondHeaders }),
         secondPage.request.get(`/api/projects/${ownerRecords.projectId}/handoff`),
+        secondPage.request.get(storageObjectUrl, { headers: secondHeaders }),
       ]);
       expect(projectsResponse.ok()).toBeTruthy();
       expect(blueprintsResponse.ok()).toBeTruthy();
       expect(await projectsResponse.json()).toEqual([]);
       expect(await blueprintsResponse.json()).toEqual([]);
       expect(handoffResponse.status()).toBe(404);
+      expect([400, 403, 404]).toContain(storageDownload.status());
     } finally {
+      if (storagePath && ownerHeaders) {
+        await ownerPage.request.delete(`${supabaseUrl}/storage/v1/object/project-assets`, {
+          headers: ownerHeaders,
+          data: { prefixes: [storagePath] },
+        }).catch(() => undefined);
+      }
       if (projectCreationAttempted) {
         await ownerPage.goto("/app").catch(() => undefined);
         await ownerPage.getByRole("button", { name: /^Projects(?:\s+\d+)?$/ }).click({ timeout: 5_000 }).catch(() => undefined);
