@@ -2,22 +2,31 @@ import { expect, test } from "@playwright/test";
 
 const email = process.env.E2E_TEST_EMAIL;
 const password = process.env.E2E_TEST_PASSWORD;
+const secondEmail = process.env.E2E_TEST_SECOND_EMAIL;
+const secondPassword = process.env.E2E_TEST_SECOND_PASSWORD;
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const authenticatedE2EConfigured = Boolean(
   email && password && supabaseUrl && supabaseKey && supabaseUrl !== "https://example.supabase.co",
 );
+const productionSupabaseHost = "fxuyaarkwmhbyhtjrfor.supabase.co";
+if (
+  authenticatedE2EConfigured
+  && new URL(supabaseUrl!).hostname === productionSupabaseHost
+) {
+  throw new Error("Authenticated E2E tests are destructive and must never target the production Supabase project.");
+}
 
-async function signIn(page: import("@playwright/test").Page) {
+async function signIn(page: import("@playwright/test").Page, userEmail = email!, userPassword = password!) {
   await page.goto("/login");
-  await page.getByLabel("Email address").fill(email!);
-  await page.getByLabel("Password").fill(password!);
+  await page.getByLabel("Email address").fill(userEmail);
+  await page.getByLabel("Password").fill(userPassword);
   await page.getByRole("button", { name: /^sign in/i }).click();
   await expect(page).toHaveURL(/\/app(?:\?.*)?$/);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 }
 
-async function readProjectRecords(page: import("@playwright/test").Page, projectName: string) {
+async function getSessionHeaders(page: import("@playwright/test").Page) {
   const cookies = await page.context().cookies();
   const authCookies = cookies
     .filter(({ name }) => /^sb-.+-auth-token(?:\.\d+)?$/.test(name))
@@ -35,14 +44,19 @@ async function readProjectRecords(page: import("@playwright/test").Page, project
     }
   })();
   expect(session?.access_token, "Supabase browser session should be available").toBeTruthy();
-  const headers = { apikey: supabaseKey!, Authorization: `Bearer ${session!.access_token}` };
+  return { apikey: supabaseKey!, Authorization: `Bearer ${session!.access_token}` };
+}
+
+async function readProjectRecords(page: import("@playwright/test").Page, projectName: string) {
+  const headers = await getSessionHeaders(page);
   const projectsResponse = await page.request.get(
-    `${supabaseUrl}/rest/v1/projects?select=id&name=eq.${encodeURIComponent(projectName)}`, { headers },
+    `${supabaseUrl}/rest/v1/projects?select=id,owner_id&name=eq.${encodeURIComponent(projectName)}`, { headers },
   );
   expect(projectsResponse.ok()).toBeTruthy();
-  const projects = await projectsResponse.json() as Array<{ id: string }>;
+  const projects = await projectsResponse.json() as Array<{ id: string; owner_id: string }>;
   expect(projects).toHaveLength(1);
   const projectId = projects[0].id;
+  const ownerId = projects[0].owner_id;
 
   const [turnsResponse, blueprintsResponse, analysesResponse, tasksResponse] = await Promise.all([
     page.request.get(`${supabaseUrl}/rest/v1/project_consultation_turns?select=id,status,context_version&project_id=eq.${projectId}`, { headers }),
@@ -55,6 +69,8 @@ async function readProjectRecords(page: import("@playwright/test").Page, project
   }
   return {
     projectId,
+    ownerId,
+    headers,
     turns: await turnsResponse.json() as Array<{ id: string; status: string; context_version: number }>,
     blueprints: await blueprintsResponse.json() as Array<{ id: string; version: number; context_version: number; consultation_turn_id: string; approved_at: string | null }>,
     analyses: await analysesResponse.json() as Array<{ kind: string; source_blueprint_id: string | null; approved_at: string | null }>,
@@ -120,6 +136,16 @@ test.describe("authenticated project lifecycle", () => {
       await expect(page.getByRole("button", { name: "Generate implementation plan", exact: true })).toBeVisible();
 
       const approved = await readProjectRecords(page, projectName);
+      const lockWrite = await page.request.post(`${supabaseUrl}/rest/v1/project_generation_locks`, {
+        headers: { ...approved.headers, Prefer: "return=minimal" },
+        data: { project_id: approved.projectId, owner_id: approved.ownerId, operation: "workflow", expires_at: new Date(Date.now() + 60_000).toISOString() },
+      });
+      const usageWrite = await page.request.post(`${supabaseUrl}/rest/v1/generation_usage_reservations`, {
+        headers: { ...approved.headers, Prefer: "return=minimal" },
+        data: { owner_id: approved.ownerId },
+      });
+      expect([401, 403]).toContain(lockWrite.status());
+      expect([401, 403]).toContain(usageWrite.status());
       expect(approved.turns).toHaveLength(1);
       expect(approved.turns[0].status).toBe("ready_for_review");
       expect(approved.blueprints).toHaveLength(1);
@@ -165,4 +191,77 @@ test.describe("authenticated project lifecycle", () => {
       }
     }
   });
+
+  test("a second authenticated owner cannot read another owner's project", async ({ browser }) => {
+    test.skip(
+      !secondEmail || !secondPassword,
+      "Configure a second dedicated non-production E2E account to verify cross-owner isolation.",
+    );
+    const ownerContext = await browser.newContext();
+    const secondContext = await browser.newContext();
+    const ownerPage = await ownerContext.newPage();
+    const secondPage = await secondContext.newPage();
+    const projectName = `PromptForge isolation ${Date.now()}`;
+    let projectCreationAttempted = false;
+    ownerPage.on("dialog", (dialog) => dialog.type() === "prompt" ? dialog.accept(projectName) : dialog.accept());
+
+    try {
+      await signIn(ownerPage);
+      await ownerPage.getByRole("button", { name: "New project" }).click();
+      await expect(ownerPage.getByRole("dialog")).toBeVisible();
+      await ownerPage.getByRole("radio", { name: /A new idea/ }).click();
+      await ownerPage.getByRole("button", { name: /continue/i }).click();
+      await ownerPage.getByLabel("Project name").fill(projectName);
+      await ownerPage.getByLabel("Project description").fill(
+        "A private project used to verify that one account cannot read another account's project data.",
+      );
+      await ownerPage.getByRole("button", { name: /continue/i }).click();
+      await expect(ownerPage.getByText(projectName)).toBeVisible();
+      projectCreationAttempted = true;
+      await ownerPage.getByRole("button", { name: /create workspace/i }).click();
+      await expect(ownerPage.getByRole("heading", { name: projectName })).toBeVisible();
+
+      await ownerPage.getByRole("button", { name: "Define product", exact: true }).click();
+      await expect(ownerPage.getByRole("heading", { name: "Bring the idea. We’ll work out the build." })).toBeVisible();
+      await ownerPage.getByLabel("Continue the conversation").fill(
+        "Create a small private project workspace with clear ownership boundaries and a focused first release.",
+      );
+      await ownerPage.getByRole("button", { name: /^send$/i }).click();
+      await expect(ownerPage.getByText("A simple modular web application")).toBeVisible({ timeout: 30_000 });
+      await expect(ownerPage.getByText("Ready for your review")).toBeVisible();
+      await ownerPage.getByRole("button", { name: "Approve & continue" }).click();
+      await expect(ownerPage.getByRole("button", { name: "Generate implementation plan", exact: true })).toBeVisible();
+
+      const ownerRecords = await readProjectRecords(ownerPage, projectName);
+      expect(ownerRecords.blueprints).toHaveLength(1);
+      expect(ownerRecords.blueprints[0].approved_at).toBeTruthy();
+
+      await signIn(secondPage, secondEmail!, secondPassword!);
+      const secondHeaders = await getSessionHeaders(secondPage);
+      const [projectsResponse, blueprintsResponse, handoffResponse] = await Promise.all([
+        secondPage.request.get(`${supabaseUrl}/rest/v1/projects?select=id&id=eq.${ownerRecords.projectId}`, { headers: secondHeaders }),
+        secondPage.request.get(`${supabaseUrl}/rest/v1/project_blueprints?select=id&project_id=eq.${ownerRecords.projectId}`, { headers: secondHeaders }),
+        secondPage.request.get(`/api/projects/${ownerRecords.projectId}/handoff`),
+      ]);
+      expect(projectsResponse.ok()).toBeTruthy();
+      expect(blueprintsResponse.ok()).toBeTruthy();
+      expect(await projectsResponse.json()).toEqual([]);
+      expect(await blueprintsResponse.json()).toEqual([]);
+      expect(handoffResponse.status()).toBe(404);
+    } finally {
+      if (projectCreationAttempted) {
+        await ownerPage.goto("/app").catch(() => undefined);
+        await ownerPage.getByRole("button", { name: "Projects", exact: true }).click().catch(() => undefined);
+        const trashButton = ownerPage.getByRole("button", { name: `Move ${projectName} to Trash` });
+        if (await trashButton.count().catch(() => 0)) {
+          await trashButton.click().catch(() => undefined);
+          const deleteButton = ownerPage.getByRole("button", { name: `Permanently delete ${projectName}` });
+          await deleteButton.click().catch(() => undefined);
+        }
+      }
+      await ownerContext.close();
+      await secondContext.close();
+    }
+  });
+
 });

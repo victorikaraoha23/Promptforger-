@@ -27,7 +27,7 @@ Do not claim CI is configured until a workflow exists and has run successfully.
 
 ## Authenticated browser workflow
 
-The authenticated Playwright workflow uses a dedicated Supabase test account. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as GitHub Actions repository variables, and set `E2E_TEST_EMAIL` and `E2E_TEST_PASSWORD` as repository secrets, to enable it in CI. The test account must be a dedicated, confirmed account—not a personal account. The test creates and deletes a uniquely named project, so it should run only against a non-production test project where possible. When the project configuration or credentials are absent, Playwright reports the authenticated test as skipped while the public and unauthenticated security suite continues to run.
+The authenticated Playwright workflow uses a dedicated Supabase test account. Set `E2E_SUPABASE_URL` and `E2E_SUPABASE_PUBLISHABLE_KEY` as GitHub Actions repository variables, and set `E2E_TEST_EMAIL` and `E2E_TEST_PASSWORD` as repository secrets, to enable it in CI. The workflow maps the dedicated E2E variables into both the Next.js build and the browser-test runtime; it does not reuse the general `NEXT_PUBLIC_SUPABASE_*` variables. The test account must be a dedicated, confirmed account—not a personal account. The test creates and deletes a uniquely named project, so it runs only against a dedicated non-production test project. A hard guard rejects the known production Supabase host even if test credentials are accidentally configured against it. When the project configuration or credentials are absent, Playwright reports the authenticated test as skipped while the public and unauthenticated security suite continues to run.
 
 ## Full project lifecycle coverage
 
@@ -38,3 +38,10 @@ The consultation fixture is enabled only for local/CI execution when both `CI=tr
 The workflow creates a uniquely named project and permanently deletes only that project during cleanup. Keep the credentials scoped to a dedicated test account, and never point this destructive test at a production database. If credentials are absent, the authenticated tests are reported as skipped; public and unauthenticated security coverage still runs. A green run with skipped authenticated tests is not evidence that the signed-in project lifecycle has passed.
 
 The change-impact approval workflow remains a separate authenticated test target because its generated assessment currently uses the live structured-output provider rather than a deterministic fixture. Do not enable that test in CI until a deterministic change-impact fixture is added or a controlled AI evaluation environment is provisioned.
+
+
+## Security regression coverage
+
+The authenticated lifecycle test also verifies that a signed-in project owner cannot write directly to `project_generation_locks` or `generation_usage_reservations`; those writes must go through the guarded database RPCs. A separate two-account cross-owner test remains required before production release and must run against a dedicated non-production Supabase project.
+
+The cross-owner isolation test additionally requires `E2E_TEST_SECOND_EMAIL` and `E2E_TEST_SECOND_PASSWORD` for a second dedicated, confirmed account in the same non-production Supabase project. It verifies that the second account receives empty PostgREST results for the first account's project and blueprint and receives a not-found response from the project handoff API.
