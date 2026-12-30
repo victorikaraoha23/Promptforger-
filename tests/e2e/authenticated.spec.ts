@@ -104,8 +104,6 @@ test.describe("authenticated project lifecycle", () => {
   });
 
   test("owner can consult, approve a blueprint, generate a build package, and resume it", async ({ page }) => {
-    // The workflow includes database-backed planning requests; allow the API its bounded generation window.
-    test.setTimeout(120_000);
     const projectName = `PromptForge lifecycle ${Date.now()}`;
     let projectCreationAttempted = false;
     page.on("dialog", (dialog) => dialog.type() === "prompt" ? dialog.accept(projectName) : dialog.accept());
@@ -182,7 +180,7 @@ test.describe("authenticated project lifecycle", () => {
     } finally {
       if (projectCreationAttempted) {
         await page.goto("/app").catch(() => undefined);
-        await page.getByRole("button", { name: "Projects", exact: true }).click().catch(() => undefined);
+        await page.getByRole("button", { name: /^Projects(?:\\s+\\d+)?$/ }).click({ timeout: 5_000 }).catch(() => undefined);
         const trashButton = page.getByRole("button", { name: `Move ${projectName} to Trash` });
         if (await trashButton.count().catch(() => 0)) {
           await trashButton.click().catch(() => undefined);
@@ -195,7 +193,6 @@ test.describe("authenticated project lifecycle", () => {
   });
 
   test("a second authenticated owner cannot read another owner's project", async ({ browser }) => {
-    test.setTimeout(120_000);
     test.skip(
       !secondEmail || !secondPassword,
       "Configure a second dedicated non-production E2E account to verify cross-owner isolation.",
@@ -254,7 +251,7 @@ test.describe("authenticated project lifecycle", () => {
     } finally {
       if (projectCreationAttempted) {
         await ownerPage.goto("/app").catch(() => undefined);
-        await ownerPage.getByRole("button", { name: "Projects", exact: true }).click().catch(() => undefined);
+        await ownerPage.getByRole("button", { name: /^Projects(?:\\s+\\d+)?$/ }).click({ timeout: 5_000 }).catch(() => undefined);
         const trashButton = ownerPage.getByRole("button", { name: `Move ${projectName} to Trash` });
         if (await trashButton.count().catch(() => 0)) {
           await trashButton.click().catch(() => undefined);
