@@ -24,15 +24,22 @@ test("change impact prompt protects completed work and disallows invented task k
 });
 
 
-test("provider schema stays simple while strict application limits remain enforced", () => {
+test("provider schema omits nested bounds while strict application limits remain enforced", () => {
   const output = {
-    summary: "x".repeat(1201),
+    summary: "A valid summary that exceeds the application limit " + "x".repeat(1200),
     recommendation: "A valid recommendation with enough detail.",
-    items: [],
-    preservedTaskKeys: [],
-    risks: [],
-    assumptions: [],
-    approvalNotes: [],
+    items: [{
+      area: "roadmap",
+      change: "A valid change description " + "x".repeat(600),
+      impact: "A valid impact description " + "x".repeat(800),
+      action: "add",
+      affectedTaskKeys: ["TASK-" + "x".repeat(100), ...Array.from({ length: 45 }, (_, index) => `TASK-${index}`)],
+    }, ...Array.from({ length: 31 }, () => ({
+      area: "requirements", change: "A valid change description", impact: "A valid impact description",
+      action: "review", affectedTaskKeys: [],
+    }))],
+    preservedTaskKeys: Array.from({ length: 201 }, (_, index) => `TASK-${index}`),
+    risks: [], assumptions: [], approvalNotes: [],
   };
   assert.equal(changeImpactGenerationSchema.safeParse(output).success, true);
   assert.equal(changeImpactSchema.safeParse(output).success, false);
