@@ -60,7 +60,9 @@ jobs:
           supabase migration list
       - name: Provision disposable authenticated test users
         run: |
+          set -a
           eval "$(supabase status -o env)"
+          set +a
           node scripts/create-e2e-users.mjs
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
