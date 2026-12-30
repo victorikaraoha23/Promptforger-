@@ -203,7 +203,6 @@ test.describe("authenticated project lifecycle", () => {
     const secondPage = await secondContext.newPage();
     const projectName = `PromptForge isolation ${Date.now()}`;
     let projectCreationAttempted = false;
-    let ownerHeaders: Record<string, string> | null = null;
     let storagePath: string | null = null;
     let ownerRecordsProjectId: string | null = null;
     ownerPage.on("dialog", (dialog) => dialog.type() === "prompt" ? dialog.accept(projectName) : dialog.accept());
@@ -237,7 +236,6 @@ test.describe("authenticated project lifecycle", () => {
 
       const ownerRecords = await readProjectRecords(ownerPage, projectName);
       ownerRecordsProjectId = ownerRecords.projectId;
-      ownerHeaders = ownerRecords.headers;
       expect(ownerRecords.blueprints).toHaveLength(1);
 
       // Use the real upload-session flow so Storage sees the required live
