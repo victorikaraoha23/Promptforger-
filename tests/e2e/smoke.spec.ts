@@ -22,27 +22,30 @@ test("login screen exposes accessible sign-in controls", async ({ page }) => {
   await expect(page.getByRole("button", { name: /sign in/i })).toBeVisible();
 });
 
-test("browser security headers use a nonce CSP and retain baseline protections", async ({ page }) => {
-  const response = await page.goto("/login");
-  expect(response).not.toBeNull();
-  const headers = response!.headers();
-  const csp = headers["content-security-policy"] ?? "";
-  const html = await response!.text();
+test("browser security headers use request nonces on login and auth utility pages", async ({ request }) => {
   const supabaseOrigin = new URL(
     process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://example.supabase.co"
   ).origin;
 
-  const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
-  expect(nonce).toBeTruthy();
-  expect(html).toContain(`nonce="${nonce}"`);
-  expect(csp).toContain("script-src 'self' 'nonce-");
-  expect(csp).toContain("'strict-dynamic'");
-  expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
-  expect(csp).toContain(`connect-src 'self' ${supabaseOrigin}`);
-  expect(csp).toContain(`img-src 'self' data: blob: ${supabaseOrigin}`);
-  expect(headers["x-frame-options"]).toBe("DENY");
-  expect(headers["x-content-type-options"]).toBe("nosniff");
-  expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  for (const path of ["/login", "/reset-password", "/sign-out"]) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(200);
+    const headers = response.headers();
+    const csp = headers["content-security-policy"] ?? "";
+    const html = await response.text();
+    const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
+
+    expect(nonce, `${path} must have a request nonce`).toBeTruthy();
+    expect(html, `${path} scripts must carry the response nonce`).toContain(`nonce="${nonce}"`);
+    expect(csp).toContain("script-src 'self' 'nonce-");
+    expect(csp).toContain("'strict-dynamic'");
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(csp).toContain(`connect-src 'self' ${supabaseOrigin}`);
+    expect(csp).toContain(`img-src 'self' data: blob: ${supabaseOrigin}`);
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  }
 });
 
 test("workspace redirects unauthenticated visitors to login", async ({ page }) => {
