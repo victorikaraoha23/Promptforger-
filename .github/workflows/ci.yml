@@ -66,20 +66,11 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build application against the ephemeral Supabase stack
         run: npm run build
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
       - name: Run browser tests
         run: npm run test:e2e
         env:
           CI: true
           PROMPTFORGE_TEST_AI: true
-          NEXT_PUBLIC_SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-          E2E_TEST_EMAIL: ${{ env.E2E_TEST_EMAIL }}
-          E2E_TEST_PASSWORD: ${{ env.E2E_TEST_PASSWORD }}
-          E2E_TEST_SECOND_EMAIL: ${{ env.E2E_TEST_SECOND_EMAIL }}
-          E2E_TEST_SECOND_PASSWORD: ${{ env.E2E_TEST_SECOND_PASSWORD }}
       - name: Stop ephemeral Supabase services
         if: always()
         run: supabase stop --no-backup || true
