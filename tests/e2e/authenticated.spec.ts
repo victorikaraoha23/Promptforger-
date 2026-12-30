@@ -20,7 +20,7 @@ if (
 async function signIn(page: import("@playwright/test").Page, userEmail = email!, userPassword = password!) {
   await page.goto("/login");
   await page.getByLabel("Email address").fill(userEmail);
-  await page.getByLabel("Password").fill(userPassword);
+  await page.getByLabel("Password", { exact: true }).fill(userPassword);
   await page.getByRole("button", { name: /^sign in/i }).click();
   await expect(page).toHaveURL(/\/app(?:\?.*)?$/);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
@@ -122,7 +122,7 @@ test.describe("authenticated project lifecycle", () => {
       await expect(page.getByText(projectName)).toBeVisible();
       projectCreationAttempted = true;
       await page.getByRole("button", { name: /create workspace/i }).click();
-      await expect(page.getByRole("heading", { name: projectName })).toBeVisible();
+      await expect(page.getByRole("heading", { name: projectName, level: 1 })).toBeVisible();
 
       await page.getByRole("button", { name: "Define product", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Bring the idea. We’ll work out the build." })).toBeVisible();
@@ -180,7 +180,7 @@ test.describe("authenticated project lifecycle", () => {
     } finally {
       if (projectCreationAttempted) {
         await page.goto("/app").catch(() => undefined);
-        await page.getByRole("button", { name: "Projects", exact: true }).click().catch(() => undefined);
+        await page.getByRole("button", { name: /^Projects(?:\s+\d+)?$/ }).click({ timeout: 5_000 }).catch(() => undefined);
         const trashButton = page.getByRole("button", { name: `Move ${projectName} to Trash` });
         if (await trashButton.count().catch(() => 0)) {
           await trashButton.click().catch(() => undefined);
@@ -219,7 +219,7 @@ test.describe("authenticated project lifecycle", () => {
       await expect(ownerPage.getByText(projectName)).toBeVisible();
       projectCreationAttempted = true;
       await ownerPage.getByRole("button", { name: /create workspace/i }).click();
-      await expect(ownerPage.getByRole("heading", { name: projectName })).toBeVisible();
+      await expect(ownerPage.getByRole("heading", { name: projectName, level: 1 })).toBeVisible();
 
       await ownerPage.getByRole("button", { name: "Define product", exact: true }).click();
       await expect(ownerPage.getByRole("heading", { name: "Bring the idea. We’ll work out the build." })).toBeVisible();
@@ -251,7 +251,7 @@ test.describe("authenticated project lifecycle", () => {
     } finally {
       if (projectCreationAttempted) {
         await ownerPage.goto("/app").catch(() => undefined);
-        await ownerPage.getByRole("button", { name: "Projects", exact: true }).click().catch(() => undefined);
+        await ownerPage.getByRole("button", { name: /^Projects(?:\s+\d+)?$/ }).click({ timeout: 5_000 }).catch(() => undefined);
         const trashButton = ownerPage.getByRole("button", { name: `Move ${projectName} to Trash` });
         if (await trashButton.count().catch(() => 0)) {
           await trashButton.click().catch(() => undefined);
