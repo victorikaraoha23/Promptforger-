@@ -120,7 +120,20 @@ export async function POST(request: Request, { params }: RouteContext) {
           productSummary: project.description,
           targetUsers: [{ role: "Primary user", need: "Complete the main task with minimal friction." }],
           coreCapabilities: [{ name: "Core workflow", outcome: "Deliver the primary product outcome.", priority: "Must" }],
-          architecture: { style: "A simple modular web application", components: [{ name: "Web app", responsibility: "Own the user interface and application workflow." }], stack: [{ layer: "Application", choice: "Next.js", reason: "One codebase for the user experience and server endpoints." }], dataModel: [{ entity: "Project", purpose: "Stores the core project record and ownership." }], integrations: [] },
+          architecture: {
+            style: "A simple modular web application",
+            components: [
+              { name: "Authenticated workspace", responsibility: "Present the project brief, consultation, approved blueprint, and implementation progress to its owner." },
+              { name: "Server-side planning API", responsibility: "Validate project ownership, coordinate planning workflows, and persist versioned artifacts." },
+              { name: "Managed project data", responsibility: "Store project records, planning history, and tasks with owner-scoped access." },
+            ],
+            stack: [
+              { layer: "Application", choice: "Next.js and TypeScript", reason: "One maintainable application provides the workspace UI and server-side API." },
+              { layer: "Database and authentication", choice: "Supabase PostgreSQL and Auth", reason: "Managed relational storage and authenticated ownership policies avoid a separate backend service." },
+            ],
+            dataModel: [{ entity: "Project", purpose: "Stores the core project record and ownership." }],
+            integrations: [],
+          },
           securityAndPrivacy: ["Authenticate users and enforce ownership checks on every project record."],
           risks: [{ risk: "The first brief may omit important edge cases.", response: "Validate the core workflow with a small end-to-end test." }],
           assumptions: ["The first release should prioritize the main user journey."],
