@@ -39,3 +39,24 @@ ${JSON.stringify(input.analyses)}
 
 Produce a precise impact plan. Identify affected requirements, architecture, data, security, integrations, roadmap and documentation. Use task keys exactly as supplied. Completed tasks are immutable: never recommend deleting or rewriting completed work; mark them preserved and explain any follow-up work needed. Preserve in-progress work unless the requested change makes it unsafe or invalid; flag that for owner review. Do not invent task keys. If an area is unaffected, omit it rather than manufacturing work. Distinguish additive changes from breaking changes. Prefer the smallest safe change. Explain consequences in plain language. Include risks, assumptions and what the owner is approving. This is a proposal only; no project data or tasks may be changed by this assessment.`;
 }
+
+
+// Keep the provider-facing JSON schema deliberately shallow. Strict size and
+// length limits remain enforced by changeImpactSchema after generation; sending
+// all of those bounds to constrained-output providers can exceed their schema
+// state limits and make the entire change-impact feature unavailable.
+export const changeImpactGenerationSchema = z.object({
+  summary: z.string(),
+  recommendation: z.string(),
+  items: z.array(z.object({
+    area: z.enum(["requirements", "architecture", "data", "security", "integrations", "roadmap", "documentation"]),
+    change: z.string(),
+    impact: z.string(),
+    action: z.enum(["add", "update", "remove", "review", "no_change"]),
+    affectedTaskKeys: z.array(z.string()),
+  })),
+  preservedTaskKeys: z.array(z.string()),
+  risks: z.array(z.string()),
+  assumptions: z.array(z.string()),
+  approvalNotes: z.array(z.string()),
+});
