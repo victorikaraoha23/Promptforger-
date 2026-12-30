@@ -104,6 +104,8 @@ test.describe("authenticated project lifecycle", () => {
   });
 
   test("owner can consult, approve a blueprint, generate a build package, and resume it", async ({ page }) => {
+    // The workflow includes database-backed planning requests; allow the API its bounded generation window.
+    test.setTimeout(120_000);
     const projectName = `PromptForge lifecycle ${Date.now()}`;
     let projectCreationAttempted = false;
     page.on("dialog", (dialog) => dialog.type() === "prompt" ? dialog.accept(projectName) : dialog.accept());
@@ -193,6 +195,7 @@ test.describe("authenticated project lifecycle", () => {
   });
 
   test("a second authenticated owner cannot read another owner's project", async ({ browser }) => {
+    test.setTimeout(120_000);
     test.skip(
       !secondEmail || !secondPassword,
       "Configure a second dedicated non-production E2E account to verify cross-owner isolation.",
