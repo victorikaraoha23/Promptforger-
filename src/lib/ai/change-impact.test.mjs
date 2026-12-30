@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildChangeImpactPrompt, changeImpactSchema } from "./change-impact.ts";
+import { buildChangeImpactPrompt, changeImpactSchema, changeImpactGenerationSchema } from "./change-impact.ts";
 
 test("change impact plan requires traceable actions and task references", () => {
   const result = changeImpactSchema.safeParse({
@@ -21,4 +21,19 @@ test("change impact prompt protects completed work and disallows invented task k
   assert.match(prompt, /Completed tasks are immutable/);
   assert.match(prompt, /Do not invent task keys/);
   assert.match(prompt, /Assess impact only/);
+});
+
+
+test("provider schema stays simple while strict application limits remain enforced", () => {
+  const output = {
+    summary: "x".repeat(1201),
+    recommendation: "A valid recommendation with enough detail.",
+    items: [],
+    preservedTaskKeys: [],
+    risks: [],
+    assumptions: [],
+    approvalNotes: [],
+  };
+  assert.equal(changeImpactGenerationSchema.safeParse(output).success, true);
+  assert.equal(changeImpactSchema.safeParse(output).success, false);
 });
