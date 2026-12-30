@@ -56,7 +56,25 @@ jobs:
         run: supabase init
       - name: Start isolated Supabase services and apply migrations
         run: |
-          supabase start -x studio,edge-runtime,imgproxy,logflare,vector,supavisor,postgres-meta,realtime,mailpit
+          if ! supabase start --debug; then
+            echo "::group::Docker container status"
+            docker ps -a --filter "name=supabase" --format "table {{.Names}}\\t{{.Status}}\\t{{.Ports}}"
+            echo "::endgroup::"
+
+            echo "::group::Logs from failed Supabase containers"
+            while IFS= read -r container_id; do
+              [ -n "$container_id" ] || continue
+              status="$(docker inspect --format '{{.State.Status}}' "$container_id" 2>/dev/null || true)"
+              if [ "$status" = "exited" ] || [ "$status" = "restarting" ]; then
+                name="$(docker inspect --format '{{.Name}}' "$container_id" 2>/dev/null | sed 's#^/##')"
+                echo "--- $name ---"
+                docker logs --tail 160 "$container_id" 2>&1 || true
+              fi
+            done < <(docker ps -aq --filter "name=supabase")
+            echo "::endgroup::"
+            exit 1
+          fi
+
           supabase migration list
       - name: Provision disposable authenticated test users
         run: |
