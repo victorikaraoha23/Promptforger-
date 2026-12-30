@@ -122,7 +122,7 @@ test.describe("authenticated project lifecycle", () => {
       await expect(page.getByText(projectName)).toBeVisible();
       projectCreationAttempted = true;
       await page.getByRole("button", { name: /create workspace/i }).click();
-      await expect(page.getByRole("heading", { name: projectName })).toBeVisible();
+      await expect(page.getByRole("heading", { name: projectName, level: 1 })).toBeVisible();
 
       await page.getByRole("button", { name: "Define product", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Bring the idea. We’ll work out the build." })).toBeVisible();
@@ -219,7 +219,7 @@ test.describe("authenticated project lifecycle", () => {
       await expect(ownerPage.getByText(projectName)).toBeVisible();
       projectCreationAttempted = true;
       await ownerPage.getByRole("button", { name: /create workspace/i }).click();
-      await expect(ownerPage.getByRole("heading", { name: projectName })).toBeVisible();
+      await expect(ownerPage.getByRole("heading", { name: projectName, level: 1 })).toBeVisible();
 
       await ownerPage.getByRole("button", { name: "Define product", exact: true }).click();
       await expect(ownerPage.getByRole("heading", { name: "Bring the idea. We’ll work out the build." })).toBeVisible();
