@@ -203,6 +203,8 @@ test.describe("authenticated project lifecycle", () => {
     const secondPage = await secondContext.newPage();
     const projectName = `PromptForge isolation ${Date.now()}`;
     let projectCreationAttempted = false;
+    let storagePath: string | null = null;
+    let ownerRecordsProjectId: string | null = null;
     ownerPage.on("dialog", (dialog) => dialog.type() === "prompt" ? dialog.accept(projectName) : dialog.accept());
 
     try {
@@ -233,22 +235,51 @@ test.describe("authenticated project lifecycle", () => {
       await expect(ownerPage.getByRole("button", { name: "Generate implementation plan", exact: true })).toBeVisible();
 
       const ownerRecords = await readProjectRecords(ownerPage, projectName);
+      ownerRecordsProjectId = ownerRecords.projectId;
       expect(ownerRecords.blueprints).toHaveLength(1);
+
+      // Use the real upload-session flow so Storage sees the required live
+      // project-scoped upload lock before accepting the object.
+      const uploadSession = await ownerPage.request.post(
+        `/api/projects/${ownerRecords.projectId}/files/upload-session`,
+        { data: { fileName: "e2e-storage-isolation.txt", sizeBytes: "private storage isolation regression fixture".length } },
+      );
+      expect(uploadSession.status(), "Owner should be able to create a private asset upload session").toBe(201);
+      const uploadSessionData = await uploadSession.json() as { storagePath: string };
+      storagePath = uploadSessionData.storagePath;
+      const storageObjectUrl = `${supabaseUrl}/storage/v1/object/project-assets/${storagePath.split("/").map(encodeURIComponent).join("/")}`;
+      const uploadResponse = await ownerPage.request.post(storageObjectUrl, {
+        headers: { ...ownerRecords.headers, "content-type": "text/plain", "x-upsert": "false" },
+        data: "private storage isolation regression fixture",
+      });
+      expect(uploadResponse.ok(), `Owner upload should succeed: ${uploadResponse.status()} ${await uploadResponse.text()}`).toBeTruthy();
+      const ownerDownload = await ownerPage.request.get(storageObjectUrl, { headers: ownerRecords.headers });
+      expect(ownerDownload.status(), "Owner should be able to download their private project asset").toBe(200);
       expect(ownerRecords.blueprints[0].approved_at).toBeTruthy();
 
       await signIn(secondPage, secondEmail!, secondPassword!);
       const secondHeaders = await getSessionHeaders(secondPage);
-      const [projectsResponse, blueprintsResponse, handoffResponse] = await Promise.all([
+      const secondStorageObjectUrl = `${supabaseUrl}/storage/v1/object/project-assets/${storagePath!.split("/").map(encodeURIComponent).join("/")}`;
+      const [projectsResponse, blueprintsResponse, handoffResponse, storageDownload] = await Promise.all([
         secondPage.request.get(`${supabaseUrl}/rest/v1/projects?select=id&id=eq.${ownerRecords.projectId}`, { headers: secondHeaders }),
         secondPage.request.get(`${supabaseUrl}/rest/v1/project_blueprints?select=id&project_id=eq.${ownerRecords.projectId}`, { headers: secondHeaders }),
         secondPage.request.get(`/api/projects/${ownerRecords.projectId}/handoff`),
+        secondPage.request.get(secondStorageObjectUrl, { headers: secondHeaders }),
       ]);
       expect(projectsResponse.ok()).toBeTruthy();
       expect(blueprintsResponse.ok()).toBeTruthy();
       expect(await projectsResponse.json()).toEqual([]);
       expect(await blueprintsResponse.json()).toEqual([]);
       expect(handoffResponse.status()).toBe(404);
+      expect([400, 403, 404]).toContain(storageDownload.status());
     } finally {
+      if (storagePath && ownerRecordsProjectId) {
+        // The application endpoint removes the object and releases the upload
+        // lock in one owner-authorized cleanup operation.
+        await ownerPage.request.delete(`/api/projects/${ownerRecordsProjectId}/files/upload-session`, {
+          data: { storagePath },
+        }).catch(() => undefined);
+      }
       if (projectCreationAttempted) {
         await ownerPage.goto("/app").catch(() => undefined);
         await ownerPage.getByRole("button", { name: /^Projects(?:\s+\d+)?$/ }).click({ timeout: 5_000 }).catch(() => undefined);
