@@ -1,6 +1,6 @@
 -- Reapply workflow RPC privileges after creation.
--- Keep references to update_project_task_atomic as the final statements:
--- affected Supabase CLI versions misparse subsequent SQL statements.
+-- Keep the revoke of update_project_task_atomic as the final statement:
+-- affected Supabase CLI versions misparse any subsequent SQL statement.
 revoke all on table public.project_generation_locks from PUBLIC, anon, authenticated;
 revoke all on table public.generation_usage_reservations from PUBLIC, anon, authenticated;
 grant select on table public.project_generation_locks to authenticated;
@@ -16,4 +16,3 @@ grant execute on function public.release_project_generation_lock(uuid) to authen
 grant execute on function public.reserve_generation_usage() to authenticated;
 
 revoke all on function public.update_project_task_atomic(uuid, uuid, text, text, text, text) from PUBLIC, anon;
-grant execute on function public.update_project_task_atomic(uuid, uuid, text, text, text, text) to authenticated;
