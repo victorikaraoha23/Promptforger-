@@ -53,7 +53,12 @@ jobs:
         with:
           version: 2.84.2
       - name: Initialize ephemeral Supabase configuration
-        run: supabase init
+        run: |
+          supabase init
+          # The repository directory name contains uppercase characters and a trailing
+          # hyphen. Use a stable DNS-safe project ID for Docker service discovery.
+          sed -i 's/^project_id = .*/project_id = "promptforgee2e"/' supabase/config.toml
+          grep '^project_id' supabase/config.toml
       - name: Start isolated Supabase services and apply migrations
         run: |
           if ! supabase start --debug; then
