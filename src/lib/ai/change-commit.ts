@@ -178,6 +178,7 @@ export function buildChangeCommitPrompt(input: {
   blueprint: unknown;
   impactPlan: unknown;
   tasks: Array<{ task_key: string; title: string; status: string; phase: string; description: string; priority: string; acceptance_criteria: string[]; verification: string; prompt: string }>;
+  taskCatalog: Array<{ task_key: string; title: string; status: string; phase: string }>;
   requirements: Array<{ id: string; title: string; description: string; category: string; priority: string; acceptance_criteria: string; status: string }>;
 }) {
   return `Prepare a concrete, approval-ready change commit for a software project. Return the smallest safe patch: only include fields that genuinely need to change; omitted fields must remain exactly as they are. Do not regenerate the complete blueprint. Do not execute changes.
@@ -191,10 +192,13 @@ ${JSON.stringify(input.blueprint)}
 ASSESSED IMPACT PLAN:
 ${JSON.stringify(input.impactPlan)}
 
-AFFECTED IMPLEMENTATION TASKS ONLY (task keys are immutable identifiers):
+AFFECTED IMPLEMENTATION TASKS (complete records; task keys are immutable identifiers):
 ${JSON.stringify(input.tasks)}
 
-RELEVANT REQUIREMENTS ONLY (IDs are immutable identifiers):
+ALL EXISTING TASK IDENTIFIERS (compact catalog for dependency selection and key uniqueness):
+${JSON.stringify(input.taskCatalog)}
+
+ALL ACTIVE REQUIREMENTS (complete records; IDs are immutable identifiers):
 ${JSON.stringify(input.requirements)}
 
 RULES:
@@ -202,13 +206,13 @@ RULES:
 - Every task update/addition must have a 3–160 character title, 8–800 character description, 2–8 acceptance criteria (each 3–240 characters), 8–800 character verification, and an 80–2500 character self-contained prompt. Priority must be Must, Should, or Could.
 - Task keys must be 2–40 character lowercase kebab-case identifiers matching ^[a-z0-9-]+$. New task dependencies must be unique and limited to 8 keys. Each new task phase must be 3–120 characters.
 - Every requirement update/addition must have a 2–180 character title, 5–1200 character description, 5–1000 character acceptance criteria, and category exactly one of Functional, Non-functional, Constraint, Assumption, or Open question. Priority must be Must, Should, or Could.
-- Existing task keys must be copied exactly from the current task list. Existing requirement IDs must be copied exactly as UUIDs from the current requirements. Never invent identifiers.
-- The blueprintPatch must contain only changed fields. Every supplied field must satisfy the normal blueprint field limits; omitted fields are preserved server-side. When changing a nested architecture section, return only the architecture subfields that need to change.
+- Existing task keys must be copied exactly from the complete task catalog. Existing requirement IDs must be copied exactly as UUIDs from the complete requirements list. Never invent identifiers.
+- The blueprintPatch must contain only changed fields. Every supplied field must satisfy the normal blueprint field limits; omitted fields are preserved server-side. When changing a nested architecture section, return only the architecture subfields that need to change. For any supplied array field, return the COMPLETE replacement array including every unchanged entry; arrays replace rather than merge.
 - Only return task changes that are genuinely necessary. Existing tasks with status completed or in_progress are immutable: never update or supersede them. If they are affected, explain follow-up work in assistantMessage and add a new task instead.
 - For task updates and supersedes, use exact taskKey values above. Never invent a task key. For additions, use a new unique lowercase kebab-case key and phase title that exists in the revised blueprint's deliveryApproach.
-- An update must provide a complete replacement title, description, priority, acceptance criteria, verification, and self-contained coding prompt. Preserve existing dependencies; the system will not alter dependencies on existing tasks.
+- An update must provide a complete replacement title, description, priority, acceptance criteria, verification, and self-contained coding prompt. All existing task and requirement fields in the context are complete; preserve every detail that is not intentionally changed. Preserve existing dependencies; the system will not alter dependencies on existing tasks.
 - Supersede only obsolete todo, ready or blocked tasks. Never delete implementation history.
-- New tasks should have explicit dependencies on existing or newly added task keys where needed. Do not create dependency cycles.
+- New tasks should have explicit dependencies on existing or newly added task keys where needed. Choose existing prerequisites only from the complete task catalog, even when they are not affected by this change. Do not create dependency cycles.
 - For requirements, use exact requirementId values for update/supersede. Add new requirements only when necessary. Supersede obsolete requirements rather than deleting them. Preserve all unaffected requirements.
 - A requirement category must be one of Functional, Non-functional, Constraint, Assumption, Open question.
 - Ensure each changed requirement/task is traceable to the revised blueprint and impact plan.
