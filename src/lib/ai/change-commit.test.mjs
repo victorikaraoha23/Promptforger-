@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyBlueprintPatch, applyTaskChangesToRoadmap, buildChangeCommitPrompt, changeCommitGenerationSchema, changeCommitSchema } from "./change-commit.ts";
+import { applyBlueprintPatch, applyTaskChangesToRoadmap, buildChangeCommitPrompt, changeCommitGenerationSchema, changeCommitSchema, partitionAffectedTaskKeys } from "./change-commit.ts";
 
 const baseRoadmap = {
   phases: [{ key: "foundation", title: "Foundation", objective: "Establish the project foundation." }, { key: "core", title: "Core workflow", objective: "Build the core workflow." }],
@@ -171,4 +171,12 @@ test("task instruction updates accept roadmap-sized prompts while metadata-only 
     verification: "Run the complete verification suite.", prompt: "x".repeat(1501), dependsOn: [],
   };
   assert.equal(changeCommitSchema.safeParse({ ...validPayload, taskChanges: [newTask] }).success, false);
+});
+
+test("keeps superseded historical task keys for validation but excludes them from active generation context", () => {
+  const result = partitionAffectedTaskKeys(
+    ["setup-db", "old-billing", "profile-page"],
+    new Map([["setup-db", "done"], ["old-billing", "superseded"], ["profile-page", "todo"]]),
+  );
+  assert.deepEqual(result, { active: ["setup-db", "profile-page"], superseded: ["old-billing"] });
 });
