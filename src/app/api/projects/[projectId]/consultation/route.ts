@@ -83,6 +83,15 @@ export async function POST(request: Request, { params }: RouteContext) {
     const previousTurns = loadedTurns;
     if ((contextTurnCount ?? 0) >= 100) return NextResponse.json({ error: "This consultation has reached 100 turns for the current project brief. Update the brief or start a new project to reset the consultation context." }, { status: 409 });
 
+    // Enforce the per-user generation quota before downloading or parsing project files.
+    // Source extraction can be CPU- and network-intensive, so it must not be reachable
+    // repeatedly by users who have already exhausted their allowance.
+    if (process.env.PROMPTFORGE_TEST_AI !== "true" || process.env.CI !== "true" || process.env.VERCEL === "1") {
+      const { data: reserved, error: usageError } = await supabase.rpc("reserve_generation_usage");
+      if (usageError) return NextResponse.json({ error: "Could not reserve AI usage. Retry shortly." }, { status: 503 });
+      if (!reserved) return NextResponse.json({ error: "Daily AI planning limit reached. Try again later." }, { status: 429 });
+    }
+
     const sources = await extractProjectSources(supabase, user.id, projectId);
     const githubContext = project.github_url ? await fetchPublicGitHubReadme(project.github_url, { maxCharacters: 12000 }) : "";
     const requirementContext = (requirements ?? []).map((item) => `- ${item.title} [${item.category}, ${item.priority}, ${item.status}]: ${item.description}\n  Acceptance criteria: ${item.acceptance_criteria}`).join("\n");
@@ -106,12 +115,6 @@ export async function POST(request: Request, { params }: RouteContext) {
       conversation,
       userMessage: safeUserMessage,
     });
-
-    if (process.env.PROMPTFORGE_TEST_AI !== "true" || process.env.CI !== "true" || process.env.VERCEL === "1") {
-      const { data: reserved, error: usageError } = await supabase.rpc("reserve_generation_usage");
-      if (usageError) return NextResponse.json({ error: "Could not reserve AI usage. Retry shortly." }, { status: 503 });
-      if (!reserved) return NextResponse.json({ error: "Daily AI planning limit reached. Try again later." }, { status: 429 });
-    }
 
     let output: z.infer<typeof consultationOutputSchema>;
     let resolvedOpenQuestionIndexes: number[] = [];
