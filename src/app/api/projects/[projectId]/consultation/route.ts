@@ -150,6 +150,9 @@ export async function POST(request: Request, { params }: RouteContext) {
           costAndComplexity: "Keep the first release small and avoid infrastructure that does not support a validated requirement.",
         },
       });
+      resolvedOpenQuestionIndexes = (previousProposal?.openQuestions ?? []).flatMap((question, index) =>
+        structuredAnswers.some((answer) => answer.question === question.question) ? [index] : []
+      );
     } else {
       const generated = await generateStructuredObject({
         model: process.env.AI_GATEWAY_MODEL || "google/gemini-2.5-flash-lite",
