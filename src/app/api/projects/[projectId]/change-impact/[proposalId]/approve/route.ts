@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { changeCommitSchema, changeCommitGenerationSchema, buildChangeCommitPrompt, applyBlueprintPatch, applyTaskChangesToRoadmap } from "@/lib/ai/change-commit";
+import { changeCommitSchema, changeCommitGenerationSchema, buildChangeCommitPrompt, applyBlueprintPatch, applyTaskChangesToRoadmap, partitionAffectedTaskKeys } from "@/lib/ai/change-commit";
 import { getAIErrorMessage } from "@/lib/ai/errors";
 import { buildBlueprintPlanningInputs } from "@/lib/ai/blueprint-package";
 import { roadmapSchema } from "@/lib/ai/schemas";
@@ -33,7 +33,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
       supabase.from("project_blueprint_change_proposals").select("id,source_blueprint_id,source_blueprint_version,request,impact_plan,project_snapshot").eq("id", proposalId).eq("project_id", projectId).eq("owner_id", user.id).single(),
       supabase.from("project_blueprints").select("id,version,context_version,content").eq("project_id", projectId).eq("owner_id", user.id).order("version", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("project_tasks").select("task_key,title,status,phase,description,priority,acceptance_criteria,verification,prompt").eq("project_id", projectId).eq("owner_id", user.id).order("position", { ascending: true }).limit(300),
-      supabase.from("requirements").select("id,title,description,category,priority,acceptance_criteria,status").eq("project_id", projectId).eq("owner_id", user.id).neq("status", "Superseded").order("position", { ascending: true }).range(0, 199),
+      supabase.from("requirements").select("id,title,description,category,priority,acceptance_criteria,status").eq("project_id", projectId).eq("owner_id", user.id).neq("status", "Superseded").order("position", { ascending: true }).order("id", { ascending: true }).range(0, 199),
       supabase.from("project_analyses").select("kind,version,content").eq("project_id", projectId).eq("owner_id", user.id).order("version", { ascending: false }).limit(12),
       supabase.from("project_blueprint_change_commits").select("id,approved_blueprint_id").eq("proposal_id", proposalId).eq("project_id", projectId).maybeSingle(),
     ]);
@@ -56,7 +56,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
       const { data: page, error: pageError } = await supabase.from("requirements")
         .select("id,title,description,category,priority,acceptance_criteria,status")
         .eq("project_id", projectId).eq("owner_id", user.id).neq("status", "Superseded")
-        .order("position", { ascending: true }).range(offset, offset + 199);
+        .order("position", { ascending: true }).order("id", { ascending: true }).range(offset, offset + 199);
       if (pageError) return NextResponse.json({ error: "All project requirements could not be loaded safely. Retry approval." }, { status: 500 });
       allRequirements.push(...(page ?? []));
       if ((page ?? []).length < 200) break;
@@ -79,16 +79,23 @@ export async function POST(_request: Request, { params }: RouteContext) {
     if (missingAffectedKeys.length) {
       return NextResponse.json({ error: "The impact assessment references implementation tasks that no longer exist. Create a fresh impact assessment." }, { status: 409 });
     }
+    // Preserve superseded keys for later identity/protection checks, but exclude
+    // their historical rows from the active roadmap context sent to generation.
+    const { active: activeAffectedTaskKeys } = partitionAffectedTaskKeys(
+      affectedTaskKeys,
+      new Map(allTasks.map((task) => [task.task_key, task.status])),
+    );
     // Parse the current roadmap before generation: task rows store expanded Prompt Studio
     // prompts, while the roadmap is the canonical raw-instructions representation.
     const parsedRoadmap = roadmapSchema.safeParse(currentRoadmap.content);
     if (!parsedRoadmap.success) return NextResponse.json({ error: "The current roadmap is invalid. Repair the roadmap before approving a change." }, { status: 409 });
     const currentRoadmapTaskByKey = new Map(parsedRoadmap.data.tasks.map((task) => [task.key, task]));
+    // Active affected tasks must exist in the roadmap. Superseded history is intentionally absent.
+    const missingRoadmapKeys = activeAffectedTaskKeys.filter((key) => !currentRoadmapTaskByKey.has(key));
+    if (missingRoadmapKeys.length) return NextResponse.json({ error: "The impact assessment references active tasks that are missing from the current roadmap. Rebuild the implementation package and reassess." }, { status: 409 });
     // Updates replace stored fields, so provide complete records. Swap only the prompt
     // representation to raw roadmap instructions to prevent nested/stale wrappers.
-    const missingRoadmapKeys = affectedTaskKeys.filter((key) => !currentRoadmapTaskByKey.has(key));
-    if (missingRoadmapKeys.length) return NextResponse.json({ error: "The impact assessment references tasks that are missing from the current roadmap. Rebuild the implementation package and reassess." }, { status: 409 });
-    const affectedTasks = affectedTaskKeys.map((key) => ({
+    const affectedTasks = activeAffectedTaskKeys.map((key) => ({
       ...allTaskByKey.get(key)!,
       prompt: currentRoadmapTaskByKey.get(key)!.prompt,
     }));
