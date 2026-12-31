@@ -90,14 +90,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
     });
     if (!result.output) return NextResponse.json({ error: "The change package was incomplete. Retry approval." }, { status: 502 });
     const parsedPayload = changeCommitSchema.parse(result.output);
-    // Existing task prompts are deliberately omitted from model output to keep the
-    // response bounded. Restore them from the authoritative database records.
-    const taskChanges = parsedPayload.taskChanges.map((change) =>
-      change.action === "update"
-        ? { ...change, prompt: change.prompt ?? allTaskByKey.get(change.taskKey)!.prompt }
-        : change
-    );
-    const payload = { ...parsedPayload, taskChanges };
+    const payload = parsedPayload;
     const nextBlueprint = applyBlueprintPatch(blueprint.content, payload.blueprintPatch);
 
     const taskByKey = allTaskByKey;

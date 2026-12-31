@@ -12,7 +12,7 @@ const taskUpdate = z.object({
   priority,
   acceptanceCriteria: z.array(z.string().min(3).max(240)).min(2).max(8),
   verification: z.string().min(8).max(800),
-  prompt: z.string().min(80).max(7000).optional(),
+  prompt: z.string().min(80).max(4000),
 });
 const taskAdd = z.object({
   action: z.literal("add"),
@@ -89,6 +89,7 @@ const taskChangeGenerationSchema = z.discriminatedUnion("action", [
     priority,
     acceptanceCriteria: z.array(z.string().max(240)).min(2).max(8),
     verification: z.string().max(800),
+    prompt: z.string().min(80).max(4000),
   }),
   z.object({
     action: z.literal("add"),
@@ -202,14 +203,14 @@ ${JSON.stringify(input.requirements)}
 
 RULES:
 - Output must satisfy the application approval validator. assistantMessage must contain 20–4000 characters. Return at most 4 task changes and 4 requirement changes. If more than four existing tasks are affected, the server rejects the request before reserving usage; do not attempt to cover additional tasks.
-- Every task update/addition must have a 3–160 character title, 8–800 character description, 2–8 acceptance criteria (each 3–240 characters), and 8–800 character verification. For task updates, do not return a prompt field: the server preserves the existing coding prompt byte-for-byte. New task prompts must be 80–1500 characters. Priority must be Must, Should, or Could.
+- Every task update/addition must have a 3–160 character title, 8–800 character description, 2–8 acceptance criteria (each 3–240 characters), and 8–800 character verification. Every task update must return a refreshed complete coding prompt of 80–4000 characters; new task prompts must be 80–1500 characters. Priority must be Must, Should, or Could.
 - Task keys must be 2–40 character lowercase kebab-case identifiers matching ^[a-z0-9-]+$. New task dependencies must be unique and limited to 8 keys. Each new task phase must be 3–120 characters.
 - Every requirement update/addition must have a 2–180 character title, 5–1200 character description, 5–1000 character acceptance criteria, and category exactly one of Functional, Non-functional, Constraint, Assumption, or Open question. Priority must be Must, Should, or Could.
 - Existing task keys must be copied exactly from the complete task catalog. Existing requirement IDs must be copied exactly as UUIDs from the complete requirements list. Never invent identifiers.
 - The blueprintPatch must contain only changed fields. Every supplied field must satisfy the normal blueprint field limits; omitted fields are preserved server-side. When changing a nested architecture section, return only the architecture subfields that need to change. For any supplied array field, return the COMPLETE replacement array including every unchanged entry; arrays replace rather than merge.
 - Only return task changes that are genuinely necessary. Existing tasks with status completed or in_progress are immutable: never update or supersede them. If they are affected, explain follow-up work in assistantMessage and add a new task instead.
 - For task updates and supersedes, use exact taskKey values above. Never invent a task key. For additions, use a new unique lowercase kebab-case key and phase title that exists in the revised blueprint's deliveryApproach.
-- An update must provide a complete replacement title, description, priority, acceptance criteria, and verification. Do not return the existing task prompt; the server preserves it exactly. All existing task and requirement fields in the context are complete; preserve every detail that is not intentionally changed. Preserve existing dependencies; the system will not alter dependencies on existing tasks.
+- An update must provide a complete replacement title, description, priority, acceptance criteria, verification, and coding prompt. Rebuild the coding prompt from the current prompt plus the revised task details: preserve relevant implementation context, constraints, file/module guidance, and unrelated instructions, but remove or rewrite any instruction that conflicts with the new title, description, acceptance criteria, verification, or approved change. The updated prompt must be internally consistent with every revised task field; never copy stale instructions unchanged. Keep it concise and within 4,000 characters. All existing task and requirement fields in the context are complete; preserve every detail that is not intentionally changed. Preserve existing dependencies; the system will not alter dependencies on existing tasks.
 - Supersede only obsolete todo, ready or blocked tasks. Never delete implementation history.
 - New tasks should have explicit dependencies on existing or newly added task keys where needed. Choose existing prerequisites only from the complete task catalog, even when they are not affected by this change. Do not create dependency cycles.
 - For requirements, use exact requirementId values for update/supersede. Add new requirements only when necessary. Supersede obsolete requirements rather than deleting them. Preserve all unaffected requirements.
@@ -233,7 +234,7 @@ export function applyTaskChangesToRoadmap(input: {
     const update = updates.get(task.key);
     return update ? {
       ...task, title: update.title, description: update.description, priority: update.priority,
-      acceptanceCriteria: update.acceptanceCriteria, verification: update.verification, prompt: update.prompt ?? task.prompt,
+      acceptanceCriteria: update.acceptanceCriteria, verification: update.verification, prompt: update.prompt,
     } : task;
   });
   for (const item of input.changes) {
