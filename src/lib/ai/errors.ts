@@ -30,7 +30,7 @@ export function getAIErrorMessage(error: unknown, operation: "planning" | "consu
   if (statusCode === 429 || /rate.?limit|too many requests/i.test(message)) {
     return "The AI service is temporarily rate-limited. Wait a moment and retry.";
   }
-  if (operation === "change-approval" && (name.includes("NoObjectGenerated") || name.includes("TypeValidation") || /schema|structured output|valid json|pattern/i.test(message))) {
+  if (operation === "change-approval" && (name.includes("NoObjectGenerated") || name.includes("TypeValidation") || name.includes("ZodError") || /schema|structured output|valid json|pattern/i.test(message))) {
     return "The AI could not produce a valid change package. Your existing blueprint and implementation tasks were not changed. Retry with a narrower change request; if it repeats, inspect the approval error in server logs.";
   }
   if (name.includes("NoObjectGenerated") || name.includes("TypeValidation") || name.includes("ZodError") || /schema|structured output|valid json|pattern/i.test(message)) {
