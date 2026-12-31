@@ -170,7 +170,9 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
       const response = await fetch(`/api/projects/${project.id}/change-impact/${changeProposal.id}/approve`, { method: "POST" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Change approval failed.");
-      onNotify(`Blueprint v${payload.commit.blueprint_version} approved. ${payload.commit.task_changes} task change(s) and ${payload.commit.requirement_changes} requirement change(s) committed.${payload.qualityReport?.issueCount ? ` Review ${payload.qualityReport.issueCount} roadmap quality warning(s).` : ""}`);
+      const confirmation = "Blueprint v" + payload.commit.blueprint_version + " approved and applied. " + payload.commit.task_changes + " task change(s) and " + payload.commit.requirement_changes + " requirement change(s) committed." + (payload.qualityReport?.issueCount ? " Review " + payload.qualityReport.issueCount + " roadmap quality warning(s)." : "");
+      setApprovalNotice(confirmation);
+      onNotify(confirmation);
       await refresh();
       onWorkspaceChanged?.();
     } catch (error) {
