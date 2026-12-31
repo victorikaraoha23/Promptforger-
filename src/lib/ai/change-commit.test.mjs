@@ -61,14 +61,18 @@ test("adds a new phase only when a changed task needs one", () => {
 });
 
 test("change commit prompt protects completed and in-progress work and states strict field limits", () => {
-  const prompt = buildChangeCommitPrompt({ request: "Add reports", blueprint: {}, impactPlan: {}, tasks: [], requirements: [] });
+  const prompt = buildChangeCommitPrompt({ request: "Add reports", blueprint: {}, impactPlan: {}, tasks: [], taskCatalog: [], requirements: [] });
   assert.match(prompt, /completed or in_progress are immutable/);
   assert.match(prompt, /Never delete implementation history/);
   assert.match(prompt, /smallest safe patch/);
   assert.match(prompt, /2–8 acceptance criteria/);
   assert.match(prompt, /80–2500 character/);
   assert.match(prompt, /only include fields/);
-  assert.match(prompt, /AFFECTED IMPLEMENTATION TASKS ONLY/);
+  assert.match(prompt, /AFFECTED IMPLEMENTATION TASKS/);
+  assert.match(prompt, /ALL EXISTING TASK IDENTIFIERS/);
+  assert.match(prompt, /ALL ACTIVE REQUIREMENTS/);
+  assert.match(prompt, /COMPLETE replacement array/);
+  assert.match(prompt, /complete task catalog/);
   assert.match(prompt, /20–4000 characters/);
 });
 
@@ -108,4 +112,16 @@ test("strict approval schema rejects oversized generated task prompts and change
   const tooMany = structuredClone(validPayload);
   tooMany.taskChanges = Array.from({ length: 13 }, (_, index) => ({ ...validTaskChange, key: `new-task-${index}` }));
   assert.equal(changeCommitSchema.safeParse(tooMany).success, false);
+});
+
+
+test("blueprint array patches are documented as complete replacements", () => {
+  const prompt = buildChangeCommitPrompt({ request: "Change capabilities", blueprint: validBlueprint, impactPlan: {}, tasks: [], taskCatalog: [], requirements: [] });
+  assert.match(prompt, /return the COMPLETE replacement array including every unchanged entry/);
+  const updated = applyBlueprintPatch(validBlueprint, { coreCapabilities: [
+    ...validBlueprint.coreCapabilities,
+    { name: "Reporting", outcome: "Generate project reports.", priority: "Should" },
+  ] });
+  assert.equal(updated.coreCapabilities.length, 2);
+  assert.equal(updated.coreCapabilities[0].name, "Work tracking");
 });
