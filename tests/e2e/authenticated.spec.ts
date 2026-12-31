@@ -59,7 +59,7 @@ async function readProjectRecords(page: import("@playwright/test").Page, project
   const ownerId = projects[0].owner_id;
 
   const [turnsResponse, blueprintsResponse, analysesResponse, tasksResponse] = await Promise.all([
-    page.request.get(`${supabaseUrl}/rest/v1/project_consultation_turns?select=id,status,context_version,user_message&project_id=eq.${projectId}`, { headers }),
+    page.request.get(`${supabaseUrl}/rest/v1/project_consultation_turns?select=id,status,context_version,user_message&project_id=eq.${projectId}&order=turn_number.asc`, { headers }),
     page.request.get(`${supabaseUrl}/rest/v1/project_blueprints?select=id,version,context_version,consultation_turn_id,approved_at&project_id=eq.${projectId}`, { headers }),
     page.request.get(`${supabaseUrl}/rest/v1/project_analyses?select=kind,source_blueprint_id,approved_at&project_id=eq.${projectId}`, { headers }),
     page.request.get(`${supabaseUrl}/rest/v1/project_tasks?select=id,title,status&project_id=eq.${projectId}`, { headers }),
