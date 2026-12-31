@@ -613,6 +613,17 @@ export function WorkflowPanel({
     return (
       <section className="workflow-section">
         <div className="workflow-heading"><div><span className="detail-kicker">PROMPT STUDIO / CODING HANDOFF</span><h2>One focused instruction at a time.</h2><p>Copy a task prompt into Cursor, Claude Code, Copilot or another coding assistant. Every prompt is generated from your approved plan.</p></div><div className="project-detail-actions"><span className="workflow-count">{activeTasks.filter((task) => task.prompt).length} prompts</span><button className="secondary-btn" onClick={() => void copyProjectHandoff()}><Clipboard size={13} /> Copy handoff</button><button className="secondary-btn" disabled={!activeTasks.length} onClick={downloadImplementationPlan}><Download size={13} /> Download build documents</button></div></div>
+        <section className="workflow-docs-guide" aria-label="About your build documents">
+          <div><span className="detail-kicker">YOUR BUILD DOCUMENTS</span><h3>What these documents are for</h3><p>PromptForge turns the approved blueprint into a practical handoff. These documents explain what to build, how the parts fit together, and how to verify the work.</p></div>
+          <div className="workflow-docs-grid">
+            <article><strong>Requirements</strong><p>The user-visible outcomes and constraints the product must satisfy. Use these to decide what belongs in scope.</p></article>
+            <article><strong>Architecture</strong><p>The recommended system structure, technology choices, data ownership and security boundaries. Use it to keep implementation consistent.</p></article>
+            <article><strong>Roadmap</strong><p>The ordered tasks and dependencies. Start with tasks whose prerequisites are complete; do not skip dependency gates.</p></article>
+            <article><strong>Coding prompts</strong><p>Self-contained instructions for one reviewable task at a time. Implement one prompt, then verify its acceptance criteria.</p></article>
+            <article><strong>Verification</strong><p>Checks and observable results that establish whether a task is complete. Record evidence in Tasks &amp; Progress.</p></article>
+            <article><strong>Version history</strong><p>Every package is tied to an approved blueprint version. Review a new version before using prompts from an older direction.</p></article>
+          </div>
+        </section>
         {activeTasks.filter((task) => task.prompt).length ? <>
           <div className="workflow-prompt-list">{activeTasks.filter((task) => task.prompt).map((task, index) => <article className="workflow-prompt" key={task.id}><div className="workflow-paper-top"><span>PROMPT / {String(index + 1).padStart(2, "0")}</span><span>{task.phase}</span></div><h3>{task.title}</h3><p>{task.description}</p><pre>{task.prompt}</pre><div className="workflow-actions"><span className="workflow-muted">{task.status.replaceAll("_", " ")}</span><button className="primary-btn" onClick={() => copyPrompt(task.prompt)}><Clipboard size={13} /> Copy prompt</button></div></article>)}</div>
           <div className="workflow-next-stage"><div><strong>All atomic prompts are ready.</strong><span>Work through each prompt in your coding assistant, then record implementation status and verification evidence.</span></div><button type="button" onClick={() => onNavigate("Tasks & Progress")}>Next: Build & verify <ArrowRight size={13} /></button></div>

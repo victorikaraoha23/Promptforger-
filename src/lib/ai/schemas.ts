@@ -62,7 +62,7 @@ export const roadmapProviderSchema = z.object({
 
 // Validate the provider's loose candidate locally before normalizing identifiers.
 // This keeps length and count constraints out of constrained decoding.
-export const roadmapModelSchema = z.object({ ...roadmapFields, tasks: roadmapFields.tasks.max(16) });
+export const roadmapModelSchema = z.object({ ...roadmapFields, tasks: roadmapFields.tasks.max(40) });
 
 // Persisted roadmaps always use strict, normalized kebab-case identifiers.
 export const roadmapSchema = z.object({

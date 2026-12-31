@@ -20,13 +20,15 @@ test("model schema accepts provider-safe free-form identifiers", () => {
 });
 
 test("provider schema stays lightweight while local candidate limits remain strict", () => {
-  const oversized = { ...modelRoadmap(), tasks: Array.from({ length: 17 }, (_, index) => ({
+  const oversized = { ...modelRoadmap(), tasks: Array.from({ length: 41 }, (_, index) => ({
     ...modelRoadmap().tasks[index % 4],
     key: `task-${index + 1}`,
     phaseKey: "Phase_One: Foundation",
   })) };
   assert.equal(roadmapProviderSchema.safeParse(oversized).success, true);
   assert.equal(roadmapModelSchema.safeParse(oversized).success, false);
+  const maximum = { ...oversized, tasks: oversized.tasks.slice(0, 40) };
+  assert.equal(roadmapModelSchema.safeParse(maximum).success, true);
 });
 
 test("normalizes identifiers and repairs all internal references", () => {

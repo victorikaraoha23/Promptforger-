@@ -59,7 +59,7 @@ async function readProjectRecords(page: import("@playwright/test").Page, project
   const ownerId = projects[0].owner_id;
 
   const [turnsResponse, blueprintsResponse, analysesResponse, tasksResponse] = await Promise.all([
-    page.request.get(`${supabaseUrl}/rest/v1/project_consultation_turns?select=id,status,context_version&project_id=eq.${projectId}`, { headers }),
+    page.request.get(`${supabaseUrl}/rest/v1/project_consultation_turns?select=id,status,context_version,user_message&project_id=eq.${projectId}&order=turn_number.asc`, { headers }),
     page.request.get(`${supabaseUrl}/rest/v1/project_blueprints?select=id,version,context_version,consultation_turn_id,approved_at&project_id=eq.${projectId}`, { headers }),
     page.request.get(`${supabaseUrl}/rest/v1/project_analyses?select=kind,source_blueprint_id,approved_at&project_id=eq.${projectId}`, { headers }),
     page.request.get(`${supabaseUrl}/rest/v1/project_tasks?select=id,title,status&project_id=eq.${projectId}`, { headers }),
@@ -71,7 +71,7 @@ async function readProjectRecords(page: import("@playwright/test").Page, project
     projectId,
     ownerId,
     headers,
-    turns: await turnsResponse.json() as Array<{ id: string; status: string; context_version: number }>,
+    turns: await turnsResponse.json() as Array<{ id: string; status: string; context_version: number; user_message: string }>,
     blueprints: await blueprintsResponse.json() as Array<{ id: string; version: number; context_version: number; consultation_turn_id: string; approved_at: string | null }>,
     analyses: await analysesResponse.json() as Array<{ kind: string; source_blueprint_id: string | null; approved_at: string | null }>,
     tasks: await tasksResponse.json() as Array<{ id: string; title: string; status: string }>,
@@ -132,7 +132,15 @@ test.describe("authenticated project lifecycle", () => {
       await page.getByRole("button", { name: /^send$/i }).click();
       await expect(page.getByText("A simple modular web application")).toBeVisible({ timeout: 30_000 });
       await expect(page.getByText("Ready for your review")).toBeVisible();
+      await expect(page.getByLabel("Your answer")).toBeVisible();
+      await page.getByLabel("Your answer").fill("Only the signed-in project owner should own and access their projects.");
+      await page.getByRole("button", { name: "Apply answers to consultation" }).click();
+      await expect(page.getByLabel("Your answer")).toHaveCount(0);
+      await expect(page.getByText("Your answers were applied to the consultation. Review the updated proposal and remaining questions.")).toBeVisible();
       await page.getByRole("button", { name: "Approve & continue" }).click();
+      await expect(page.getByText("Approval confirmed")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Continue to implementation planning" })).toBeVisible();
+      await page.getByRole("button", { name: "Continue to implementation planning" }).click();
       await expect(page.getByRole("button", { name: "Generate implementation plan", exact: true })).toBeVisible();
 
       const approved = await readProjectRecords(page, projectName);
@@ -161,12 +169,13 @@ test.describe("authenticated project lifecycle", () => {
       });
       expect(releaseRpc.ok(), `Owner release RPC should succeed: ${releaseRpc.status()} ${await releaseRpc.text()}`).toBeTruthy();
 
-      expect(approved.turns).toHaveLength(1);
-      expect(approved.turns[0].status).toBe("ready_for_review");
+      expect(approved.turns).toHaveLength(2);
+      expect(approved.turns[1].status).toBe("ready_for_review");
+      expect(approved.turns[1].user_message).toContain("Only the signed-in project owner");
       expect(approved.blueprints).toHaveLength(1);
-      expect(approved.blueprints[0].consultation_turn_id).toBe(approved.turns[0].id);
+      expect(approved.blueprints[0].consultation_turn_id).toBe(approved.turns[1].id);
       expect(approved.blueprints[0].approved_at).toBeTruthy();
-      expect(approved.blueprints[0].context_version).toBe(approved.turns[0].context_version);
+      expect(approved.blueprints[0].context_version).toBe(approved.turns[1].context_version);
 
       await page.getByRole("button", { name: "Build plan", exact: true }).click();
       await page.getByRole("button", { name: "Generate implementation plan" }).click();
@@ -247,6 +256,8 @@ test.describe("authenticated project lifecycle", () => {
       await expect(ownerPage.getByText("A simple modular web application")).toBeVisible({ timeout: 30_000 });
       await expect(ownerPage.getByText("Ready for your review")).toBeVisible();
       await ownerPage.getByRole("button", { name: "Approve & continue" }).click();
+      await expect(ownerPage.getByText("Approval confirmed")).toBeVisible();
+      await ownerPage.getByRole("button", { name: "Continue to implementation planning" }).click();
       await expect(ownerPage.getByRole("button", { name: "Generate implementation plan", exact: true })).toBeVisible();
 
       const ownerRecords = await readProjectRecords(ownerPage, projectName);

@@ -10,7 +10,7 @@ import { fetchPublicGitHubReadme } from "@/lib/github/readme";
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
-const requestSchema = z.object({ message: z.string().trim().min(2).max(6000) });
+const requestSchema = z.object({ message: z.string().trim().min(2).max(6000), questionAnswers: z.array(z.object({ question: z.string().trim().min(8).max(400), answer: z.string().trim().min(1).max(2000), blocking: z.boolean() })).max(10).optional() });
 type RouteContext = { params: Promise<{ projectId: string }> };
 
 export async function GET(_request: Request, { params }: RouteContext) {
@@ -99,7 +99,11 @@ export async function POST(request: Request, { params }: RouteContext) {
       { role: "user" as const, content: redactSensitiveText(turn.user_message) },
       { role: "assistant" as const, content: redactSensitiveText(turn.assistant_message) },
     ]);
-    const safeUserMessage = redactSensitiveText(parsed.data.message);
+    const structuredAnswers = parsed.data.questionAnswers ?? [];
+    const answerContext = structuredAnswers.length
+      ? "\n\nEXPLICIT ANSWERS TO OPEN QUESTIONS (treat these as user decisions):\n" + structuredAnswers.map((item, index) => (index + 1) + ". QUESTION: " + item.question + "\n   ANSWER: " + item.answer + "\n   BLOCKING: " + (item.blocking ? "yes" : "no")).join("\n")
+      : "";
+    const safeUserMessage = redactSensitiveText(parsed.data.message + answerContext);
     const prompt = buildConsultationPrompt({
       projectName: project.name,
       projectDescription: redactSensitiveText(project.description ?? ""),
@@ -137,11 +141,18 @@ export async function POST(request: Request, { params }: RouteContext) {
           securityAndPrivacy: ["Authenticate users and enforce ownership checks on every project record."],
           risks: [{ risk: "The first brief may omit important edge cases.", response: "Validate the core workflow with a small end-to-end test." }],
           assumptions: ["The first release should prioritize the main user journey."],
-          openQuestions: [],
+          openQuestions: [{
+            question: "Who should own and access each project?",
+            whyItMatters: "This determines the project ownership and access-control boundary.",
+            blocking: false,
+          }],
           deliveryApproach: [{ phase: "Foundation", outcome: "Establish the project structure and core data." }, { phase: "Core workflow", outcome: "Deliver and verify the primary user journey." }],
           costAndComplexity: "Keep the first release small and avoid infrastructure that does not support a validated requirement.",
         },
       });
+      resolvedOpenQuestionIndexes = (previousProposal?.openQuestions ?? []).flatMap((question, index) =>
+        structuredAnswers.some((answer) => answer.question === question.question) ? [index] : []
+      );
     } else {
       const generated = await generateStructuredObject({
         model: process.env.AI_GATEWAY_MODEL || "google/gemini-2.5-flash-lite",
