@@ -66,7 +66,8 @@ test("change commit prompt protects completed and in-progress work and states st
   assert.match(prompt, /Never delete implementation history/);
   assert.match(prompt, /smallest safe patch/);
   assert.match(prompt, /2–8 acceptance criteria/);
-  assert.match(prompt, /80–2500 character/);
+  assert.match(prompt, /updates must preserve existing prompts up to 7000 characters/);
+  assert.match(prompt, /new task prompts must be 80–2500 characters/);
   assert.match(prompt, /only include fields/);
   assert.match(prompt, /AFFECTED IMPLEMENTATION TASKS/);
   assert.match(prompt, /ALL EXISTING TASK IDENTIFIERS/);
@@ -124,4 +125,20 @@ test("blueprint array patches are documented as complete replacements", () => {
   ] });
   assert.equal(updated.coreCapabilities.length, 2);
   assert.equal(updated.coreCapabilities[0].name, "Work tracking");
+});
+
+
+test("existing task updates accept prompts up to the roadmap limit while additions stay bounded", () => {
+  const existingUpdate = {
+    action: "update", taskKey: "task-one", title: "Update task", description: "A sufficiently detailed description.",
+    priority: "Must", acceptanceCriteria: ["First criterion", "Second criterion"],
+    verification: "Run the complete verification suite.", prompt: "x".repeat(3000),
+  };
+  assert.equal(changeCommitSchema.safeParse({ ...validPayload, taskChanges: [existingUpdate] }).success, true);
+  const newTask = {
+    action: "add", key: "task-two", phase: "Core build", title: "New task", description: "A sufficiently detailed description.",
+    priority: "Must", acceptanceCriteria: ["First criterion", "Second criterion"],
+    verification: "Run the complete verification suite.", prompt: "x".repeat(3000), dependsOn: [],
+  };
+  assert.equal(changeCommitSchema.safeParse({ ...validPayload, taskChanges: [newTask] }).success, false);
 });
