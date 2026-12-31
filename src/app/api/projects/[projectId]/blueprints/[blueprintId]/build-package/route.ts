@@ -61,7 +61,6 @@ export async function POST(_request: Request, { params }: RouteContext) {
       requirements: mapped.requirements,
       discovery: mapped.discovery,
       architecture: mapped.architecture,
-      sourceBlueprintVersion: blueprint.version,
     });
     const roadmap = roadmapSchema.parse(generated.content) as RoadmapOutput;
     const prepared = buildRoadmapTaskPayload({
