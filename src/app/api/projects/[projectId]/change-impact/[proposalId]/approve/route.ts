@@ -57,8 +57,8 @@ export async function POST(_request: Request, { params }: RouteContext) {
       ((proposal.impact_plan?.items ?? []) as Array<{ affectedTaskKeys?: string[] }>)
         .flatMap((item) => item.affectedTaskKeys ?? [])
     )];
-    if (affectedTaskKeys.length > 12) {
-      return NextResponse.json({ error: "This change affects too many implementation tasks to approve safely in one operation. Narrow the request or split it into smaller changes, then reassess." }, { status: 422 });
+    if (affectedTaskKeys.length > 4) {
+      return NextResponse.json({ error: "This change affects more than four implementation tasks. Split it into smaller changes and reassess before approving; no AI usage has been reserved." }, { status: 422 });
     }
     const allTasks = tasks ?? [];
     const allTaskByKey = new Map(allTasks.map((task) => [task.task_key, task]));
@@ -85,11 +85,19 @@ export async function POST(_request: Request, { params }: RouteContext) {
         tasks: affectedTasks, taskCatalog, requirements: relevantRequirements,
       }) }],
       output: Output.object({ schema: changeCommitGenerationSchema }),
-      maxOutputTokens: 6000,
+      maxOutputTokens: 8500,
       abortSignal: AbortSignal.timeout(90_000),
     });
     if (!result.output) return NextResponse.json({ error: "The change package was incomplete. Retry approval." }, { status: 502 });
-    const payload = changeCommitSchema.parse(result.output);
+    const parsedPayload = changeCommitSchema.parse(result.output);
+    // Existing task prompts are deliberately omitted from model output to keep the
+    // response bounded. Restore them from the authoritative database records.
+    const taskChanges = parsedPayload.taskChanges.map((change) =>
+      change.action === "update"
+        ? { ...change, prompt: change.prompt ?? allTaskByKey.get(change.taskKey)!.prompt }
+        : change
+    );
+    const payload = { ...parsedPayload, taskChanges };
     const nextBlueprint = applyBlueprintPatch(blueprint.content, payload.blueprintPatch);
 
     const taskByKey = allTaskByKey;

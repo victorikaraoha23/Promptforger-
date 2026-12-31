@@ -43,12 +43,13 @@ const validPayload = {
 
 test("applies scoped task updates, additions and superseding to the roadmap", () => {
   const result = applyTaskChangesToRoadmap({ roadmap: baseRoadmap, changes: [
-    { action: "update", taskKey: "profile-page", title: "Build public profile", description: "Create a public profile page.", priority: "Must", acceptanceCriteria: ["Public profile renders.", "Private fields remain hidden."], verification: "Test profile privacy and rendering.", prompt: "Implement the public profile page with privacy-safe field selection, responsive layout, and route-level access tests." },
+    { action: "update", taskKey: "profile-page", title: "Build public profile", description: "Create a public profile page.", priority: "Must", acceptanceCriteria: ["Public profile renders.", "Private fields remain hidden."], verification: "Test profile privacy and rendering." },
     { action: "supersede", taskKey: "billing-page", reason: "Billing is removed from the approved first release." },
     validTaskChange,
   ] });
   assert.equal(result.tasks.length, 4);
   assert.equal(result.tasks.find((task) => task.key === "profile-page").title, "Build public profile");
+  assert.equal(result.tasks.find((task) => task.key === "profile-page").prompt, baseRoadmap.tasks.find((task) => task.key === "profile-page").prompt);
   assert.equal(result.tasks.some((task) => task.key === "billing-page"), false);
   assert.equal(result.tasks.find((task) => task.key === "reporting-page").dependsOn[0], "auth-flow");
   assert.equal(result.phases.length, 2);
@@ -66,8 +67,9 @@ test("change commit prompt protects completed and in-progress work and states st
   assert.match(prompt, /Never delete implementation history/);
   assert.match(prompt, /smallest safe patch/);
   assert.match(prompt, /2–8 acceptance criteria/);
-  assert.match(prompt, /updates must preserve existing prompts up to 7000 characters/);
-  assert.match(prompt, /new task prompts must be 80–2500 characters/);
+  assert.match(prompt, /server preserves the existing coding prompt byte-for-byte/);
+  assert.match(prompt, /at most 4 task changes and 4 requirement changes/);
+  assert.match(prompt, /new task prompts must be 80–1500 characters/i);
   assert.match(prompt, /only include fields/);
   assert.match(prompt, /AFFECTED IMPLEMENTATION TASKS/);
   assert.match(prompt, /ALL EXISTING TASK IDENTIFIERS/);
@@ -99,10 +101,10 @@ test("valid generated payload passes provider and strict approval schemas", () =
   assert.equal(changeCommitSchema.safeParse(validPayload).success, true);
 });
 
-test("permissive provider schema accepts a draft but strict approval schema rejects invalid task criteria", () => {
+test("provider and strict approval schemas both reject invalid task criteria", () => {
   const candidate = structuredClone(validPayload);
   candidate.taskChanges[0].acceptanceCriteria = ["Only one criterion"];
-  assert.equal(changeCommitGenerationSchema.safeParse(candidate).success, true);
+  assert.equal(changeCommitGenerationSchema.safeParse(candidate).success, false);
   assert.equal(changeCommitSchema.safeParse(candidate).success, false);
 });
 
@@ -111,7 +113,7 @@ test("strict approval schema rejects oversized generated task prompts and change
   oversized.taskChanges[0].prompt = "x".repeat(2501);
   assert.equal(changeCommitSchema.safeParse(oversized).success, false);
   const tooMany = structuredClone(validPayload);
-  tooMany.taskChanges = Array.from({ length: 13 }, (_, index) => ({ ...validTaskChange, key: `new-task-${index}` }));
+  tooMany.taskChanges = Array.from({ length: 5 }, (_, index) => ({ ...validTaskChange, key: `new-task-${index}` }));
   assert.equal(changeCommitSchema.safeParse(tooMany).success, false);
 });
 
@@ -128,17 +130,17 @@ test("blueprint array patches are documented as complete replacements", () => {
 });
 
 
-test("existing task updates accept prompts up to the roadmap limit while additions stay bounded", () => {
+test("existing task updates can omit prompts while additions stay bounded", () => {
   const existingUpdate = {
     action: "update", taskKey: "task-one", title: "Update task", description: "A sufficiently detailed description.",
     priority: "Must", acceptanceCriteria: ["First criterion", "Second criterion"],
     verification: "Run the complete verification suite.", prompt: "x".repeat(3000),
   };
-  assert.equal(changeCommitSchema.safeParse({ ...validPayload, taskChanges: [existingUpdate] }).success, true);
+  assert.equal(changeCommitSchema.safeParse({ ...validPayload, taskChanges: [{ ...existingUpdate, prompt: undefined }] }).success, true);
   const newTask = {
     action: "add", key: "task-two", phase: "Core build", title: "New task", description: "A sufficiently detailed description.",
     priority: "Must", acceptanceCriteria: ["First criterion", "Second criterion"],
-    verification: "Run the complete verification suite.", prompt: "x".repeat(3000), dependsOn: [],
+    verification: "Run the complete verification suite.", prompt: "x".repeat(1501), dependsOn: [],
   };
   assert.equal(changeCommitSchema.safeParse({ ...validPayload, taskChanges: [newTask] }).success, false);
 });
