@@ -102,10 +102,17 @@ test("valid generated payload passes provider and strict approval schemas", () =
   assert.equal(changeCommitSchema.safeParse(validPayload).success, true);
 });
 
-test("provider and strict approval schemas both reject invalid task criteria", () => {
+test("provider schema stays loose while strict approval validation enforces task bounds", () => {
   const candidate = structuredClone(validPayload);
   candidate.taskChanges[0].acceptanceCriteria = ["Only one criterion"];
-  assert.equal(changeCommitGenerationSchema.safeParse(candidate).success, false);
+  assert.equal(changeCommitGenerationSchema.safeParse(candidate).success, true);
+  assert.equal(changeCommitSchema.safeParse(candidate).success, false);
+  candidate.taskChanges[0].acceptanceCriteria = ["A".repeat(241), "Second criterion"];
+  assert.equal(changeCommitGenerationSchema.safeParse(candidate).success, true);
+  assert.equal(changeCommitSchema.safeParse(candidate).success, false);
+  candidate.taskChanges[0].acceptanceCriteria = ["First criterion", "Second criterion"];
+  candidate.taskChanges[0].prompt = "too short";
+  assert.equal(changeCommitGenerationSchema.safeParse(candidate).success, true);
   assert.equal(changeCommitSchema.safeParse(candidate).success, false);
 });
 
@@ -131,15 +138,21 @@ test("blueprint array patches are documented as complete replacements", () => {
 });
 
 
-test("existing task updates require a refreshed bounded prompt while additions stay bounded", () => {
+test("task instruction updates require refreshed prompts while metadata-only updates preserve them", () => {
   const existingUpdate = {
     action: "update", taskKey: "task-one", title: "Update task", description: "A sufficiently detailed description.",
     priority: "Must", acceptanceCriteria: ["First criterion", "Second criterion"],
     verification: "Run the complete verification suite.", prompt: "x".repeat(3000),
   };
   assert.equal(changeCommitSchema.safeParse({ ...validPayload, taskChanges: [existingUpdate] }).success, true);
-  assert.equal(changeCommitSchema.safeParse({ ...validPayload, taskChanges: [{ ...existingUpdate, prompt: undefined }] }).success, false);
-  assert.equal(changeCommitGenerationSchema.safeParse({ ...validPayload, taskChanges: [{ ...existingUpdate, prompt: undefined }] }).success, false);
+  assert.equal(changeCommitSchema.safeParse({ ...validPayload, taskChanges: [{ ...existingUpdate, prompt: undefined }] }).success, true);
+  assert.equal(changeCommitGenerationSchema.safeParse({ ...validPayload, taskChanges: [{ ...existingUpdate, prompt: undefined }] }).success, true);
+  const metadataOnly = applyTaskChangesToRoadmap({ roadmap: baseRoadmap, changes: [{
+    action: "update", taskKey: "profile-page", title: "Build profile page", description: "Create the profile page.",
+    priority: "Must", acceptanceCriteria: ["Profile renders.", "Profile can be edited."],
+    verification: "Run profile tests.",
+  }] });
+  assert.equal(metadataOnly.tasks.find((task) => task.key === "profile-page").prompt, baseRoadmap.tasks.find((task) => task.key === "profile-page").prompt);
   const newTask = {
     action: "add", key: "task-two", phase: "Core build", title: "New task", description: "A sufficiently detailed description.",
     priority: "Must", acceptanceCriteria: ["First criterion", "Second criterion"],

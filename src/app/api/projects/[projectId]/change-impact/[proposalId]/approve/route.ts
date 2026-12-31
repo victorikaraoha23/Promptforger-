@@ -7,6 +7,7 @@ import { getAIErrorMessage } from "@/lib/ai/errors";
 import { buildBlueprintPlanningInputs } from "@/lib/ai/blueprint-package";
 import { roadmapSchema } from "@/lib/ai/schemas";
 import { evaluateRoadmapQuality } from "@/lib/ai/roadmap-quality";
+import { buildRoadmapTaskPayload } from "@/lib/ai/roadmap-payload";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -139,10 +140,44 @@ export async function POST(_request: Request, { params }: RouteContext) {
     mapped.discovery.requirements = nextRequirements.map(({ title, description, category, priority, acceptanceCriteria }) => ({ title, description, category, priority, acceptanceCriteria }));
     const parsedRoadmap = roadmapSchema.safeParse(currentRoadmap.content);
     if (!parsedRoadmap.success) return NextResponse.json({ error: "The current roadmap is invalid. Repair the roadmap before approving a change." }, { status: 409 });
+    const currentRoadmapTaskByKey = new Map(parsedRoadmap.data.tasks.map((task) => [task.key, task]));
+    const missingRefreshedPrompt = payload.taskChanges.some((change) => {
+      if (change.action !== "update") return false;
+      const current = currentRoadmapTaskByKey.get(change.taskKey);
+      if (!current) return true;
+      const instructionsChanged = change.title !== current.title
+        || change.description !== current.description
+        || JSON.stringify(change.acceptanceCriteria) !== JSON.stringify(current.acceptanceCriteria)
+        || change.verification !== current.verification;
+      return instructionsChanged && !change.prompt;
+    });
+    if (missingRefreshedPrompt) return NextResponse.json({ error: "A task instruction changed without a refreshed coding prompt. Retry the approval so the implementation handoff stays consistent." }, { status: 502 });
     const nextRoadmap = applyTaskChangesToRoadmap({ roadmap: parsedRoadmap.data, changes: payload.taskChanges });
     const validatedNextRoadmap = roadmapSchema.safeParse(nextRoadmap);
     if (!validatedNextRoadmap.success) return NextResponse.json({ error: "This change would exceed the supported roadmap limits (40 tasks or 8 phases). Reduce the scope of this change and reassess." }, { status: 422 });
     if (nextRoadmap.tasks.length < 4) return NextResponse.json({ error: "This change would leave fewer than four active implementation tasks. Keep the essential work in the roadmap and assess again." }, { status: 422 });
+    // Keep raw roadmap instructions separate from the expanded Prompt Studio text stored on task rows.
+    const preparedTasks = buildRoadmapTaskPayload({
+      roadmap: validatedNextRoadmap.data,
+      project: { name: project.name, description: project.description },
+      discovery: mapped.discovery,
+      architecture: mapped.architecture,
+      sourceBlueprintVersion: blueprint.version + 1,
+    });
+    if (!preparedTasks.ok) return NextResponse.json({ error: preparedTasks.error }, { status: 422 });
+    const expandedPromptByKey = new Map(preparedTasks.tasks.map((task) => [task.key, task.prompt]));
+    const persistedTaskChanges = payload.taskChanges.map((change) => {
+      if (change.action === "supersede") return change;
+      const key = change.action === "add" ? change.key : change.taskKey;
+      if (change.action === "update" && !change.prompt) {
+        const existingPrompt = allTaskByKey.get(key)?.prompt;
+        if (!existingPrompt) throw new Error(`Existing prompt missing for metadata-only task update ${key}`);
+        return { ...change, prompt: existingPrompt };
+      }
+      const expandedPrompt = expandedPromptByKey.get(key);
+      if (!expandedPrompt) throw new Error(`Expanded prompt missing for changed task ${key}`);
+      return { ...change, prompt: expandedPrompt };
+    });
     const qualityReport = evaluateRoadmapQuality({
       ...nextRoadmap,
       approvedContext: [nextBlueprint.productSummary, ...nextRequirements.map((item) => `${item.title} ${item.description}`),
@@ -157,7 +192,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
       p_project_id: projectId,
       p_proposal_id: proposalId,
       p_blueprint_content: nextBlueprint,
-      p_task_changes: payload.taskChanges,
+      p_task_changes: persistedTaskChanges,
       p_requirement_changes: payload.requirementChanges,
       p_discovery: mapped.discovery,
       p_architecture: mapped.architecture,

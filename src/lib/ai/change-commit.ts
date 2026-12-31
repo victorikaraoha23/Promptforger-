@@ -12,7 +12,7 @@ const taskUpdate = z.object({
   priority,
   acceptanceCriteria: z.array(z.string().min(3).max(240)).min(2).max(8),
   verification: z.string().min(8).max(800),
-  prompt: z.string().min(80).max(4000),
+  prompt: z.string().min(80).max(4000).optional(),
 });
 const taskAdd = z.object({
   action: z.literal("add"),
@@ -84,23 +84,23 @@ const taskChangeGenerationSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("update"),
     taskKey: z.string(),
-    title: z.string().max(160),
-    description: z.string().max(800),
+    title: z.string(),
+    description: z.string(),
     priority,
-    acceptanceCriteria: z.array(z.string().max(240)).min(2).max(8),
-    verification: z.string().max(800),
-    prompt: z.string().min(80).max(4000),
+    acceptanceCriteria: z.array(z.string()),
+    verification: z.string(),
+    prompt: z.string().optional(),
   }),
   z.object({
     action: z.literal("add"),
     key: z.string(),
     phase: z.string(),
-    title: z.string().max(160),
-    description: z.string().max(800),
+    title: z.string(),
+    description: z.string(),
     priority,
-    acceptanceCriteria: z.array(z.string().max(240)).min(2).max(8),
-    verification: z.string().max(800),
-    prompt: z.string().min(80).max(1500),
+    acceptanceCriteria: z.array(z.string()),
+    verification: z.string(),
+    prompt: z.string(),
     dependsOn: z.array(z.string()),
   }),
   z.object({
@@ -114,19 +114,19 @@ const requirementChangeGenerationSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("update"),
     requirementId: z.string(),
-    title: z.string().max(180),
-    description: z.string().max(1200),
+    title: z.string(),
+    description: z.string(),
     category: requirementCategory,
     priority,
-    acceptanceCriteria: z.string().max(1000),
+    acceptanceCriteria: z.string(),
   }),
   z.object({
     action: z.literal("add"),
-    title: z.string().max(180),
-    description: z.string().max(1200),
+    title: z.string(),
+    description: z.string(),
     category: requirementCategory,
     priority,
-    acceptanceCriteria: z.string().max(1000),
+    acceptanceCriteria: z.string(),
   }),
   z.object({
     action: z.literal("supersede"),
@@ -203,14 +203,14 @@ ${JSON.stringify(input.requirements)}
 
 RULES:
 - Output must satisfy the application approval validator. assistantMessage must contain 20–4000 characters. Return at most 4 task changes and 4 requirement changes. If more than four existing tasks are affected, the server rejects the request before reserving usage; do not attempt to cover additional tasks.
-- Every task update/addition must have a 3–160 character title, 8–800 character description, 2–8 acceptance criteria (each 3–240 characters), and 8–800 character verification. Every task update must return a refreshed complete coding prompt of 80–4000 characters; new task prompts must be 80–1500 characters. Priority must be Must, Should, or Could.
+- Every task update/addition must have a 3–160 character title, 8–800 character description, 2–8 acceptance criteria (each 3–240 characters), and 8–800 character verification. When a task title, description, acceptance criteria, or verification changes, return a refreshed complete coding prompt of 80–4000 characters. For metadata-only updates such as priority changes, omit prompt so the existing coding prompt is preserved. New task prompts must be 80–1500 characters. Priority must be Must, Should, or Could.
 - Task keys must be 2–40 character lowercase kebab-case identifiers matching ^[a-z0-9-]+$. New task dependencies must be unique and limited to 8 keys. Each new task phase must be 3–120 characters.
 - Every requirement update/addition must have a 2–180 character title, 5–1200 character description, 5–1000 character acceptance criteria, and category exactly one of Functional, Non-functional, Constraint, Assumption, or Open question. Priority must be Must, Should, or Could.
 - Existing task keys must be copied exactly from the complete task catalog. Existing requirement IDs must be copied exactly as UUIDs from the complete requirements list. Never invent identifiers.
 - The blueprintPatch must contain only changed fields. Every supplied field must satisfy the normal blueprint field limits; omitted fields are preserved server-side. When changing a nested architecture section, return only the architecture subfields that need to change. For any supplied array field, return the COMPLETE replacement array including every unchanged entry; arrays replace rather than merge.
 - Only return task changes that are genuinely necessary. Existing tasks with status completed or in_progress are immutable: never update or supersede them. If they are affected, explain follow-up work in assistantMessage and add a new task instead.
 - For task updates and supersedes, use exact taskKey values above. Never invent a task key. For additions, use a new unique lowercase kebab-case key and phase title that exists in the revised blueprint's deliveryApproach.
-- An update must provide a complete replacement title, description, priority, acceptance criteria, verification, and coding prompt. Rebuild the coding prompt from the current prompt plus the revised task details: preserve relevant implementation context, constraints, file/module guidance, and unrelated instructions, but remove or rewrite any instruction that conflicts with the new title, description, acceptance criteria, verification, or approved change. The updated prompt must be internally consistent with every revised task field; never copy stale instructions unchanged. Keep it concise and within 4,000 characters. All existing task and requirement fields in the context are complete; preserve every detail that is not intentionally changed. Preserve existing dependencies; the system will not alter dependencies on existing tasks.
+- An update must provide complete replacement title, description, priority, acceptance criteria, and verification. If title, description, acceptance criteria, or verification changes, also return a refreshed coding prompt built from the current prompt plus revised task details: preserve relevant implementation context, constraints, file/module guidance, and unrelated instructions, but remove or rewrite conflicting instructions. The prompt must be internally consistent with every revised task field; never copy stale instructions unchanged. Keep it within 4,000 characters. If only metadata such as priority changes, omit prompt entirely to preserve the existing coding instructions. All existing task and requirement fields in the context are complete; preserve every detail that is not intentionally changed. Preserve existing dependencies; the system will not alter dependencies on existing tasks.
 - Supersede only obsolete todo, ready or blocked tasks. Never delete implementation history.
 - New tasks should have explicit dependencies on existing or newly added task keys where needed. Choose existing prerequisites only from the complete task catalog, even when they are not affected by this change. Do not create dependency cycles.
 - For requirements, use exact requirementId values for update/supersede. Add new requirements only when necessary. Supersede obsolete requirements rather than deleting them. Preserve all unaffected requirements.
@@ -232,10 +232,16 @@ export function applyTaskChangesToRoadmap(input: {
   const superseded = new Set(input.changes.filter((item) => item.action === "supersede").map((item) => item.taskKey));
   const tasks = input.roadmap.tasks.filter((task) => !superseded.has(task.key)).map((task) => {
     const update = updates.get(task.key);
-    return update ? {
+    if (!update) return task;
+    const instructionsChanged = update.title !== task.title
+      || update.description !== task.description
+      || JSON.stringify(update.acceptanceCriteria) !== JSON.stringify(task.acceptanceCriteria)
+      || update.verification !== task.verification;
+    return {
       ...task, title: update.title, description: update.description, priority: update.priority,
-      acceptanceCriteria: update.acceptanceCriteria, verification: update.verification, prompt: update.prompt,
-    } : task;
+      acceptanceCriteria: update.acceptanceCriteria, verification: update.verification,
+      prompt: instructionsChanged && update.prompt ? update.prompt : task.prompt,
+    };
   });
   for (const item of input.changes) {
     if (item.action !== "add") continue;
