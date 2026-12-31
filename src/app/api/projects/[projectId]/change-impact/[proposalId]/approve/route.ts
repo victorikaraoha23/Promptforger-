@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { changeCommitSchema, buildChangeCommitPrompt, applyTaskChangesToRoadmap } from "@/lib/ai/change-commit";
+import { changeCommitSchema, changeCommitGenerationSchema, buildChangeCommitPrompt, applyTaskChangesToRoadmap } from "@/lib/ai/change-commit";
+import { getAIErrorMessage } from "@/lib/ai/errors";
 import { buildBlueprintPlanningInputs } from "@/lib/ai/blueprint-package";
 import { roadmapSchema } from "@/lib/ai/schemas";
 import { evaluateRoadmapQuality } from "@/lib/ai/roadmap-quality";
@@ -63,7 +64,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
         request: proposal.request, blueprint: blueprint.content, impactPlan: proposal.impact_plan,
         tasks: tasks ?? [], requirements: requirements ?? [],
       }) }],
-      output: Output.object({ schema: changeCommitSchema }),
+      output: Output.object({ schema: changeCommitGenerationSchema }),
       maxOutputTokens: 8500,
       abortSignal: AbortSignal.timeout(90_000),
     });
@@ -148,8 +149,8 @@ export async function POST(_request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: conflict ? message : "The change could not be committed. No partial project changes were saved." }, { status: conflict ? 409 : 500 });
     }
     return NextResponse.json({ commit: committed, assistantMessage: payload.assistantMessage, qualityReport });
-  } catch {
-    return NextResponse.json({ error: "Change approval failed. Check AI Gateway configuration and retry." }, { status: 502 });
+  } catch (error) {
+    return NextResponse.json({ error: getAIErrorMessage(error, "change-approval") }, { status: 502 });
   } finally {
     await supabase.rpc("release_project_generation_lock", { p_project_id: projectId });
   }
