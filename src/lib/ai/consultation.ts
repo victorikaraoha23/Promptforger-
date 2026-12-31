@@ -109,7 +109,7 @@ function normalizeQuestion(value: string): string {
  * to close a question even when the user does not repeat its exact wording.
  */
 export function parseResolvedOpenQuestionIndexes(indexes: string[], questionCount: number): number[] {
-  return [...new Set(indexes.map((index) => Number(index)).filter((index) =>
+  return [...new Set(indexes.filter((value) => value.trim().length > 0).map((value) => Number(value)).filter((index) =>
     Number.isInteger(index) && index >= 0 && index < questionCount,
   ))];
 }
@@ -143,7 +143,7 @@ export function buildConsultationPrompt(input: {
 }) {
   const recentConversation = input.conversation.slice(-12).map((message) => ({
     ...message,
-    content: message.content.length > 1_800 ? `${message.content.slice(0, 1_800)}\n[Earlier part of this message omitted to keep the consultation focused.]` : message.content,
+    content: message.content.length > 1_800 ? `${message.content.slice(0, 900)}\n[Middle of this message omitted to keep the consultation focused.]\n${message.content.slice(-900)}` : message.content,
   }));
   return `PROJECT NAME: ${input.projectName}
 
