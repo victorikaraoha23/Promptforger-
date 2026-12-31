@@ -931,7 +931,7 @@ export default function WorkspacePage() {
             <section className="project-detail">
               <div className="project-detail-top">
                 <button className="text-link" onClick={() => setActiveNav("Projects")}><ArrowRight size={13} className="back-arrow" /> All projects</button>
-                <div className="project-detail-actions"><button type="button" className="primary-btn" onClick={() => setActiveNav("Consultation")}><MessageSquareText size={13} /> Start consultation</button><button type="button" className="secondary-btn" onClick={openProjectEditor}>Edit details</button><button type="button" className="secondary-btn" disabled={projectActionBusy} onClick={archiveProject}>Archive</button><button type="button" className="secondary-btn" disabled={projectActionBusy} onClick={archiveProject}>Move to Trash</button></div>
+                <div className="project-detail-actions"><button type="button" className="primary-btn" onClick={() => setActiveNav("Consultation")}><MessageSquareText size={13} /> Start consultation</button><button type="button" className="secondary-btn" onClick={openProjectEditor}>Edit details</button><button type="button" className="secondary-btn" disabled={projectActionBusy} onClick={archiveProject}>Move to Trash</button></div>
               </div>
               <div className="project-detail-hero">
                 <div className="project-detail-identity">
