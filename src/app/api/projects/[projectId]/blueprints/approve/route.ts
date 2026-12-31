@@ -36,9 +36,15 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
     if (!proposal.success) return NextResponse.json({ error: "The proposal is incomplete and cannot be approved. Continue the consultation and retry." }, { status: 422 });
 
-    const { data: previous, error: previousError } = await supabase.from("project_blueprints").select("version")
-      .eq("project_id", projectId).eq("owner_id", user.id).order("version", { ascending: false }).limit(1).maybeSingle();
-    if (previousError) return NextResponse.json({ error: "Blueprint history could not be checked." }, { status: 500 });
+    const [{ data: previous, error: previousError }, { data: existingTasks, error: tasksError }] = await Promise.all([
+      supabase.from("project_blueprints").select("version")
+        .eq("project_id", projectId).eq("owner_id", user.id).order("version", { ascending: false }).limit(1).maybeSingle(),
+      supabase.from("project_tasks").select("id").eq("project_id", projectId).eq("owner_id", user.id).limit(1),
+    ]);
+    if (previousError || tasksError) return NextResponse.json({ error: "Blueprint history and implementation state could not be checked." }, { status: 500 });
+    if (existingTasks?.length && previous?.version) {
+      return NextResponse.json({ error: "This project already has an approved blueprint and implementation work. Use Request a change so its impact can be assessed before updating the approved direction." }, { status: 409 });
+    }
 
     const { data: blueprint, error: insertError } = await supabase.from("project_blueprints").insert({
       project_id: projectId,
