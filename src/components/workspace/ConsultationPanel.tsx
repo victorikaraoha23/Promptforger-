@@ -131,7 +131,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
       setTurns((current) => [...current, payload.turn]); setQuestionAnswers({}); setShowProposal(true); setApprovalNotice(null); setRequestError(null); setRetryKind(null);
       onNotify("Your answers were applied to the consultation. Review the updated proposal and remaining questions."); onWorkspaceChanged?.();
     } catch (error) {
-      const message = error instanceof TypeError ? "Connection interrupted. Your answers are still here; check your connection and retry." : error instanceof Error ? error.message : "The answers could not be applied.";
+      const message = error instanceof TypeError ? "Connection interrupted. I refreshed the conversation in case your answers were saved. Check the latest turn before retrying." : error instanceof Error ? error.message : "The answers could not be applied.";
       if (error instanceof TypeError) await load().catch(() => undefined);
       setRequestError(message); setRetryKind("answers"); onNotify(message);
     }
