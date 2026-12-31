@@ -61,6 +61,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
       requirements: mapped.requirements,
       discovery: mapped.discovery,
       architecture: mapped.architecture,
+      sourceBlueprintVersion: blueprint.version,
     });
     const roadmap = roadmapSchema.parse(generated.content) as RoadmapOutput;
     const prepared = buildRoadmapTaskPayload({
@@ -68,6 +69,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
       project: { name: project.name, description: project.description },
       discovery: mapped.discovery,
       architecture: mapped.architecture,
+      sourceBlueprintVersion: blueprint.version,
     });
     if (!prepared.ok) return NextResponse.json({ error: prepared.error }, { status: 422 });
     const qualityReport = evaluateRoadmapQuality({

@@ -7,6 +7,7 @@ test("creates a self-contained task prompt with context, prerequisites and verif
     projectName: "PromptForge",
     projectDescription: "A planning workspace for software teams.",
     discoverySummary: "Help solo developers turn ideas into buildable plans.",
+    sourceBlueprintVersion: 3,
     architecture: {
       architectureStyle: "Modular monolith",
       overview: "Keep the first release in one deployable application.",
@@ -35,6 +36,9 @@ test("creates a self-contained task prompt with context, prerequisites and verif
   assert.match(prompt, /The exported file contains all tasks/);
   assert.match(prompt, /verify the downloaded file opens as Markdown/);
   assert.match(prompt, /Stop and ask for clarification/);
+  assert.match(prompt, /Approved blueprint version:\*\* v3/);
+  assert.match(prompt, /Atomicity and source-of-truth rules/);
+  assert.match(prompt, /Do not invent existing files/);
 });
 
 test("does not invent prerequisites or require optional architecture data", () => {

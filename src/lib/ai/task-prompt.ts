@@ -2,6 +2,7 @@ export type AtomicTaskPromptInput = {
   projectName: string;
   projectDescription: string;
   discoverySummary?: string;
+  sourceBlueprintVersion?: number;
   architecture?: {
     architectureStyle?: string;
     overview?: string;
@@ -22,11 +23,12 @@ export type AtomicTaskPromptInput = {
 };
 
 export function buildAtomicTaskPrompt(input: AtomicTaskPromptInput): string {
-  const { projectName, projectDescription, discoverySummary, architecture, task, prerequisites } = input;
+  const { projectName, projectDescription, discoverySummary, sourceBlueprintVersion, architecture, task, prerequisites } = input;
   const sections: Array<string | null> = [
     `# Implementation task: ${task.title}`,
     "",
     `**Task key:** ${task.key}  `,
+    sourceBlueprintVersion ? "**Approved blueprint version:** v" + sourceBlueprintVersion : null,
     `**Priority:** ${task.priority}`,
     "",
     "## Project context",
@@ -77,6 +79,14 @@ export function buildAtomicTaskPrompt(input: AtomicTaskPromptInput): string {
     "## Verification",
     "",
     task.verification,
+    "",
+    "## Atomicity and source-of-truth rules",
+    "",
+    "- This instruction owns only the task identified above. Do not absorb sibling or downstream tasks.",
+    "- Treat the approved project brief and architecture as the source of truth; if task instructions conflict with them, stop and report the conflict.",
+    "- Do not invent existing files, endpoints, database tables, environment variables, credentials, or prior implementation.",
+    "- Inspect the repository before editing. Reuse existing conventions and make the smallest coherent change.",
+    "- Keep changes reviewable. Avoid unrelated refactors and do not silently change public interfaces or persisted data contracts.",
     "",
     "## Stop and report",
     "",

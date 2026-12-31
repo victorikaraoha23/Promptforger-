@@ -19,6 +19,7 @@ export function buildRoadmapTaskPayload(input: {
   project: { name: string; description: string };
   discovery?: DiscoveryOutput;
   architecture?: ArchitectureOutput;
+  sourceBlueprintVersion?: number;
 }): { ok: true; tasks: RoadmapTaskPayload[] } | { ok: false; error: string } {
   const { phases, tasks } = input.roadmap;
   const phaseKeys = new Set(phases.map((phase) => phase.key));
@@ -47,6 +48,7 @@ export function buildRoadmapTaskPayload(input: {
         projectName: input.project.name,
         projectDescription: input.project.description,
         discoverySummary: input.discovery?.projectSummary,
+        sourceBlueprintVersion: input.sourceBlueprintVersion,
         architecture: input.architecture,
         task: {
           key: task.key, title: task.title, description: task.description, priority: task.priority,
