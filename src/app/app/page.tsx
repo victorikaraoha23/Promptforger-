@@ -457,7 +457,7 @@ export default function WorkspacePage() {
         setActiveNav("Projects");
       }
       void refreshOverview();
-      notify(`“${projectName}” moved to Trash. You can restore it from the Projects page.`);
+      notify(`“${projectName}” moved to Trash. You can restore it from the Trash page.`);
     } catch (error) { notify(error instanceof Error ? error.message : "Project could not be moved to Trash."); }
     finally { setProjectActionBusy(false); }
   }
