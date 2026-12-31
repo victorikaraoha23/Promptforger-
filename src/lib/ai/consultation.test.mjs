@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildConsultationPrompt, consultationModelOutputSchema, consultationOutputSchema, reconcileOpenQuestions } from "./consultation.ts";
+import { buildConsultationPrompt, consultationModelOutputSchema, consultationOutputSchema, reconcileOpenQuestions, parseResolvedOpenQuestionIndexes } from "./consultation.ts";
 
 test("consultation proposal schema requires a complete engineering direction", () => {
   const result = consultationOutputSchema.safeParse({
@@ -109,7 +109,29 @@ test("provider schema stays permissive while the persisted consultation schema r
     ],
     costAndComplexity: "A practical, low-maintenance implementation."
   };
-  const candidate = { reply: "A".repeat(5100), status: "ready_for_review", resolvedOpenQuestionIndexes: [], proposal };
+  const candidate = { reply: "A".repeat(5100), status: "ready_for_review", resolvedOpenQuestionIndexes: ["0"], proposal };
   assert.equal(consultationModelOutputSchema.safeParse(candidate).success, true);
   assert.equal(consultationOutputSchema.safeParse(candidate).success, false);
+});
+
+
+test("provider-safe question indexes are strings, not constrained integers", () => {
+  const candidate = { resolvedOpenQuestionIndexes: ["0", "2"] };
+  assert.equal(consultationModelOutputSchema.shape.resolvedOpenQuestionIndexes.safeParse(candidate.resolvedOpenQuestionIndexes).success, true);
+  assert.equal(consultationModelOutputSchema.shape.resolvedOpenQuestionIndexes.safeParse([0]).success, false);
+});
+
+
+test("consultation prompt bounds historical conversation while retaining the latest turns", () => {
+  const conversation = Array.from({ length: 20 }, (_, index) => ({ role: index % 2 ? "assistant" : "user", content: `turn-${index} ` + "x".repeat(2500) }));
+  const prompt = buildConsultationPrompt({ projectName: "Example", projectDescription: "A practical product brief for a small team.", sourceContext: "", previousProposal: null, conversation, userMessage: "Latest request must remain intact." });
+  assert.match(prompt, /turn-8/);
+  assert.doesNotMatch(prompt, /turn-7/);
+  assert.match(prompt, /Earlier part of this message omitted/);
+  assert.match(prompt, /Latest request must remain intact/);
+});
+
+
+test("parses only unique in-range resolved question indexes", () => {
+  assert.deepEqual(parseResolvedOpenQuestionIndexes(["0", "2", "2", "-1", "1.5", "bad", "9"], 3), [0, 2]);
 });
