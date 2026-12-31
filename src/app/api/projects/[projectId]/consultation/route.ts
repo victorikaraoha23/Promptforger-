@@ -141,7 +141,11 @@ export async function POST(request: Request, { params }: RouteContext) {
           securityAndPrivacy: ["Authenticate users and enforce ownership checks on every project record."],
           risks: [{ risk: "The first brief may omit important edge cases.", response: "Validate the core workflow with a small end-to-end test." }],
           assumptions: ["The first release should prioritize the main user journey."],
-          openQuestions: [],
+          openQuestions: [{
+            question: "Who should own and access each project?",
+            whyItMatters: "This determines the project ownership and access-control boundary.",
+            blocking: false,
+          }],
           deliveryApproach: [{ phase: "Foundation", outcome: "Establish the project structure and core data." }, { phase: "Core workflow", outcome: "Deliver and verify the primary user journey." }],
           costAndComplexity: "Keep the first release small and avoid infrastructure that does not support a validated requirement.",
         },
