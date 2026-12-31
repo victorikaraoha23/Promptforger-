@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { extractProjectSources, redactSensitiveText } from "@/lib/project-sources";
-import { buildConsultationPrompt, consultationModelOutputSchema, consultationOutputSchema, reconcileOpenQuestions, type ConsultationProposal } from "@/lib/ai/consultation";
+import { buildConsultationPrompt, consultationModelOutputSchema, consultationOutputSchema, reconcileOpenQuestions, parseResolvedOpenQuestionIndexes, type ConsultationProposal } from "@/lib/ai/consultation";
 import { generateStructuredObject } from "@/lib/ai/structured-output";
 import { fetchPublicGitHubReadme } from "@/lib/github/readme";
 
@@ -83,12 +83,6 @@ export async function POST(request: Request, { params }: RouteContext) {
     const previousTurns = loadedTurns;
     if ((contextTurnCount ?? 0) >= 100) return NextResponse.json({ error: "This consultation has reached 100 turns for the current project brief. Update the brief or start a new project to reset the consultation context." }, { status: 409 });
 
-    if (process.env.PROMPTFORGE_TEST_AI !== "true" || process.env.CI !== "true" || process.env.VERCEL === "1") {
-      const { data: reserved, error: usageError } = await supabase.rpc("reserve_generation_usage");
-      if (usageError) return NextResponse.json({ error: "Could not reserve AI usage. Retry shortly." }, { status: 503 });
-      if (!reserved) return NextResponse.json({ error: "Daily AI planning limit reached. Try again later." }, { status: 429 });
-    }
-
     const sources = await extractProjectSources(supabase, user.id, projectId);
     const githubContext = project.github_url ? await fetchPublicGitHubReadme(project.github_url, { maxCharacters: 12000 }) : "";
     const requirementContext = (requirements ?? []).map((item) => `- ${item.title} [${item.category}, ${item.priority}, ${item.status}]: ${item.description}\n  Acceptance criteria: ${item.acceptance_criteria}`).join("\n");
@@ -112,6 +106,12 @@ export async function POST(request: Request, { params }: RouteContext) {
       conversation,
       userMessage: safeUserMessage,
     });
+
+    if (process.env.PROMPTFORGE_TEST_AI !== "true" || process.env.CI !== "true" || process.env.VERCEL === "1") {
+      const { data: reserved, error: usageError } = await supabase.rpc("reserve_generation_usage");
+      if (usageError) return NextResponse.json({ error: "Could not reserve AI usage. Retry shortly." }, { status: 503 });
+      if (!reserved) return NextResponse.json({ error: "Daily AI planning limit reached. Try again later." }, { status: 429 });
+    }
 
     let output: z.infer<typeof consultationOutputSchema>;
     let resolvedOpenQuestionIndexes: number[] = [];
@@ -162,9 +162,13 @@ export async function POST(request: Request, { params }: RouteContext) {
           ...sources.images.map((image) => ({ type: "file" as const, data: image.data, mediaType: image.mediaType })),
         ],
         schema: consultationModelOutputSchema,
+        validationSchema: consultationOutputSchema,
         maxOutputTokens: 8_000,
       });
-      resolvedOpenQuestionIndexes = generated.output.resolvedOpenQuestionIndexes;
+      resolvedOpenQuestionIndexes = parseResolvedOpenQuestionIndexes(
+        generated.output.resolvedOpenQuestionIndexes,
+        previousProposal?.openQuestions.length ?? 0,
+      );
       output = consultationOutputSchema.parse(generated.output);
       model = process.env.AI_GATEWAY_MODEL || "google/gemini-2.5-flash-lite";
     }
