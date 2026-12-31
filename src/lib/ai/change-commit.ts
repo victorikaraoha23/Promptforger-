@@ -76,6 +76,23 @@ export const changeCommitSchema = z.object({
 export type ChangeCommitPayload = z.infer<typeof changeCommitSchema>;
 
 /**
+ * Historical superseded tasks remain valid impact identifiers, but they are no
+ * longer part of the active roadmap and must not be sent as editable task context.
+ */
+export function partitionAffectedTaskKeys(
+  keys: string[],
+  statusByKey: ReadonlyMap<string, string>,
+) {
+  const active: string[] = [];
+  const superseded: string[] = [];
+  for (const key of keys) {
+    if (statusByKey.get(key) === "superseded") superseded.push(key);
+    else active.push(key);
+  }
+  return { active, superseded };
+}
+
+/**
  * Provider-facing schema: intentionally omits local bounds and regex constraints.
  * The Gateway has rejected similarly constrained nested schemas before generation.
  * Strict validation remains mandatory through changeCommitSchema after generation.
