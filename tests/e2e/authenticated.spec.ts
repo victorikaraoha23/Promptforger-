@@ -59,7 +59,7 @@ async function readProjectRecords(page: import("@playwright/test").Page, project
   const ownerId = projects[0].owner_id;
 
   const [turnsResponse, blueprintsResponse, analysesResponse, tasksResponse] = await Promise.all([
-    page.request.get(`${supabaseUrl}/rest/v1/project_consultation_turns?select=id,status,context_version&project_id=eq.${projectId}`, { headers }),
+    page.request.get(`${supabaseUrl}/rest/v1/project_consultation_turns?select=id,status,context_version,user_message&project_id=eq.${projectId}`, { headers }),
     page.request.get(`${supabaseUrl}/rest/v1/project_blueprints?select=id,version,context_version,consultation_turn_id,approved_at&project_id=eq.${projectId}`, { headers }),
     page.request.get(`${supabaseUrl}/rest/v1/project_analyses?select=kind,source_blueprint_id,approved_at&project_id=eq.${projectId}`, { headers }),
     page.request.get(`${supabaseUrl}/rest/v1/project_tasks?select=id,title,status&project_id=eq.${projectId}`, { headers }),
@@ -71,7 +71,7 @@ async function readProjectRecords(page: import("@playwright/test").Page, project
     projectId,
     ownerId,
     headers,
-    turns: await turnsResponse.json() as Array<{ id: string; status: string; context_version: number }>,
+    turns: await turnsResponse.json() as Array<{ id: string; status: string; context_version: number; user_message: string }>,
     blueprints: await blueprintsResponse.json() as Array<{ id: string; version: number; context_version: number; consultation_turn_id: string; approved_at: string | null }>,
     analyses: await analysesResponse.json() as Array<{ kind: string; source_blueprint_id: string | null; approved_at: string | null }>,
     tasks: await tasksResponse.json() as Array<{ id: string; title: string; status: string }>,
