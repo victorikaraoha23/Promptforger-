@@ -67,7 +67,8 @@ test("change commit prompt protects completed and in-progress work and states st
   assert.match(prompt, /Never delete implementation history/);
   assert.match(prompt, /smallest safe patch/);
   assert.match(prompt, /2–8 acceptance criteria/);
-  assert.match(prompt, /refreshed complete coding prompt/);
+  assert.match(prompt, /refreshed complete raw-roadmap coding prompt/);
+  assert.match(prompt, /prompt-only changes/);
   assert.match(prompt, /never copy stale instructions unchanged/);
   assert.match(prompt, /at most 4 task changes and 4 requirement changes/);
   assert.match(prompt, /new task prompts must be 80–1500 characters/i);
@@ -111,6 +112,9 @@ test("provider schema stays loose while strict approval validation enforces task
   assert.equal(changeCommitGenerationSchema.safeParse(candidate).success, true);
   assert.equal(changeCommitSchema.safeParse(candidate).success, false);
   candidate.taskChanges[0].acceptanceCriteria = ["First criterion", "Second criterion"];
+  candidate.taskChanges[0].prompt = "x".repeat(7001);
+  assert.equal(changeCommitGenerationSchema.safeParse(candidate).success, true);
+  assert.equal(changeCommitSchema.safeParse(candidate).success, false);
   candidate.taskChanges[0].prompt = "too short";
   assert.equal(changeCommitGenerationSchema.safeParse(candidate).success, true);
   assert.equal(changeCommitSchema.safeParse(candidate).success, false);
@@ -118,7 +122,7 @@ test("provider schema stays loose while strict approval validation enforces task
 
 test("strict approval schema rejects oversized generated task prompts and change batches", () => {
   const oversized = structuredClone(validPayload);
-  oversized.taskChanges[0].prompt = "x".repeat(4001);
+  oversized.taskChanges[0].prompt = "x".repeat(7001);
   assert.equal(changeCommitSchema.safeParse(oversized).success, false);
   const tooMany = structuredClone(validPayload);
   tooMany.taskChanges = Array.from({ length: 5 }, (_, index) => ({ ...validTaskChange, key: `new-task-${index}` }));
@@ -138,11 +142,11 @@ test("blueprint array patches are documented as complete replacements", () => {
 });
 
 
-test("task instruction updates require refreshed prompts while metadata-only updates preserve them", () => {
+test("task instruction updates accept roadmap-sized prompts while metadata-only updates preserve them", () => {
   const existingUpdate = {
     action: "update", taskKey: "task-one", title: "Update task", description: "A sufficiently detailed description.",
     priority: "Must", acceptanceCriteria: ["First criterion", "Second criterion"],
-    verification: "Run the complete verification suite.", prompt: "x".repeat(3000),
+    verification: "Run the complete verification suite.", prompt: "x".repeat(7000),
   };
   assert.equal(changeCommitSchema.safeParse({ ...validPayload, taskChanges: [existingUpdate] }).success, true);
   assert.equal(changeCommitSchema.safeParse({ ...validPayload, taskChanges: [{ ...existingUpdate, prompt: undefined }] }).success, true);
@@ -153,6 +157,14 @@ test("task instruction updates require refreshed prompts while metadata-only upd
     verification: "Run profile tests.",
   }] });
   assert.equal(metadataOnly.tasks.find((task) => task.key === "profile-page").prompt, baseRoadmap.tasks.find((task) => task.key === "profile-page").prompt);
+  const promptOnly = "Replace buffered response handling with streaming output while retaining existing authentication and error handling.";
+  const promptOnlyResult = applyTaskChangesToRoadmap({ roadmap: baseRoadmap, changes: [{
+    action: "update", taskKey: "profile-page", title: "Build profile page", description: "Create the profile page.",
+    priority: "Should", acceptanceCriteria: ["Profile renders.", "Profile can be edited."],
+    verification: "Run profile tests.", prompt: promptOnly,
+  }] });
+  assert.equal(promptOnlyResult.tasks.find((task) => task.key === "profile-page").prompt, promptOnly);
+
   const newTask = {
     action: "add", key: "task-two", phase: "Core build", title: "New task", description: "A sufficiently detailed description.",
     priority: "Must", acceptanceCriteria: ["First criterion", "Second criterion"],
