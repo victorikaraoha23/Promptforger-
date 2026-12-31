@@ -124,10 +124,15 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
       const response = await fetch("/api/projects/" + project.id + "/consultation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: "Please incorporate these explicit answers into the working proposal and reassess which decisions remain open.", questionAnswers: answers }) });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "The consultation service returned an unreadable response. Your answers are still here; retry shortly.");
+      if (!payload?.turn || typeof payload.turn.id !== "string") {
+        await load().catch(() => undefined);
+        throw new Error("The response could not be read. I refreshed the conversation in case your answers were saved; check the latest turn before trying again.");
+      }
       setTurns((current) => [...current, payload.turn]); setQuestionAnswers({}); setShowProposal(true); setApprovalNotice(null); setRequestError(null); setRetryKind(null);
       onNotify("Your answers were applied to the consultation. Review the updated proposal and remaining questions."); onWorkspaceChanged?.();
     } catch (error) {
       const message = error instanceof TypeError ? "Connection interrupted. Your answers are still here; check your connection and retry." : error instanceof Error ? error.message : "The answers could not be applied.";
+      if (error instanceof TypeError) await load().catch(() => undefined);
       setRequestError(message); setRetryKind("answers"); onNotify(message);
     }
     finally { setSending(false); }
@@ -152,6 +157,10 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
       );
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "The service returned an unreadable response. Your message is still here; retry shortly.");
+      if (isChangeRequest ? !payload?.proposal || typeof payload.proposal.id !== "string" : !payload?.turn || typeof payload.turn.id !== "string") {
+        await load().catch(() => undefined);
+        throw new Error("The response could not be read. I refreshed the project in case your request was saved; check the latest activity before trying again.");
+      }
       setRequestError(null); setRetryKind(null);
       if (isChangeRequest) {
         setChangeProposal(payload.proposal);
@@ -166,7 +175,8 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
       }
     } catch (error) {
       setMessage(value);
-      const message = error instanceof TypeError ? "Connection interrupted. Your message is still here; check your connection and retry." : error instanceof Error ? error.message : "Your request could not be processed.";
+      if (error instanceof TypeError) await load().catch(() => undefined);
+      const message = error instanceof TypeError ? "Connection interrupted. I refreshed the project in case your request was saved. Check the latest activity before retrying." : error instanceof Error ? error.message : "Your request could not be processed.";
       setRequestError(message); setRetryKind("message");
       onNotify(message);
     } finally {
@@ -338,10 +348,10 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
                 {proposal.openQuestions.map((item, index) => <div className="consultation-decision-item" key={latestTurn.id + "-" + index}><div><strong>{item.question}</strong><span className={item.blocking ? "decision-blocking" : "decision-later"}>{item.blocking ? "Blocks approval" : "Can decide later"}</span></div><p>{item.whyItMatters}</p><label className="consultation-answer-label" htmlFor={"consultation-answer-" + index}>Your answer</label><textarea id={"consultation-answer-" + index} value={questionAnswers[String(index)] ?? ""} onChange={(event) => setQuestionAnswers((current) => ({ ...current, [String(index)]: event.target.value }))} rows={2} maxLength={2000} placeholder="Answer this question directly…" disabled={sending || archived || stale} /></div>)}<button type="button" className="consultation-submit-answers" onClick={submitQuestionAnswers} disabled={sending || !Object.values(questionAnswers).some((answer) => answer.trim().length > 0) || archived || stale}>{sending ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />} Apply answers to consultation</button>
               </section> : null}
             </div> : null}
-            <button type="button" className="consultation-approve" onClick={approveProposal} disabled={latestTurn.status !== "ready_for_review" || latestTurnApproved || approving || stale || archived || loading}>
+            {!((hasImplementation && blueprints.length > 0)) ? <button type="button" className="consultation-approve" onClick={approveProposal} disabled={latestTurn.status !== "ready_for_review" || latestTurnApproved || approving || stale || archived || loading}>
               {approving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {approving ? "Saving direction…" : latestTurnApproved ? "Direction approved" : "Approve & continue"}
-            </button>
-            <p className="consultation-approve-note">{latestTurnApproved ? "This proposal is saved as an immutable blueprint version. Open Planning when you are ready to generate its implementation package." : "Approval saves an immutable, versioned blueprint. You can continue refining the project later and approve a new version."}</p>
+            </button> : null}
+            <p className="consultation-approve-note">{hasImplementation && blueprints.length > 0 ? "This is a discussion copy. To change the approved direction, switch to Request a change so PromptForge can assess its effect on existing requirements and implementation tasks." : latestTurnApproved ? "This proposal is saved as an immutable blueprint version. Open Planning when you are ready to generate its implementation package." : "Approval saves an immutable, versioned blueprint. You can continue refining the project later and approve a new version."}</p>
             {latestTurnApproved ? <button type="button" className="consultation-next-step" onClick={() => onNavigate("Planning")}>Continue to implementation planning <ArrowUp size={13} /></button> : null}
           </>
         )}
