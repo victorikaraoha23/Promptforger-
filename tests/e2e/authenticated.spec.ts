@@ -195,7 +195,9 @@ test.describe("authenticated project lifecycle", () => {
       await expect(status).toHaveValue("in_progress");
       await page.reload();
       await page.getByRole("button", { name: "Build & track", exact: true }).click();
-      await expect(page.getByLabel(`Status for ${taskTitle}`)).toHaveValue("in_progress");
+      const resumedStatus = page.getByLabel(`Status for ${taskTitle}`);
+      await expect(resumedStatus).toBeVisible({ timeout: 15_000 });
+      await expect(resumedStatus).toHaveValue("in_progress");
 
       const resumed = await readProjectRecords(page, projectName);
       expect(resumed.tasks.find((task) => task.title === taskTitle)?.status).toBe("in_progress");
@@ -208,7 +210,9 @@ test.describe("authenticated project lifecycle", () => {
         const trashButton = page.getByRole("button", { name: `Move ${projectName} to Trash` });
         if (await trashButton.count().catch(() => 0)) {
           await trashButton.click().catch(() => undefined);
+          await page.getByRole("button", { name: "Trash", exact: true }).click().catch(() => undefined);
           const deleteButton = page.getByRole("button", { name: `Permanently delete ${projectName}` });
+          await deleteButton.waitFor({ state: "visible", timeout: 5_000 }).catch(() => undefined);
           await deleteButton.click().catch(() => undefined);
           await expect(page.getByRole("status")).toContainText(`${projectName}” and its PromptForge data were deleted`).catch(() => undefined);
         }
@@ -317,7 +321,9 @@ test.describe("authenticated project lifecycle", () => {
         const trashButton = ownerPage.getByRole("button", { name: `Move ${projectName} to Trash` });
         if (await trashButton.count().catch(() => 0)) {
           await trashButton.click().catch(() => undefined);
+          await ownerPage.getByRole("button", { name: "Trash", exact: true }).click().catch(() => undefined);
           const deleteButton = ownerPage.getByRole("button", { name: `Permanently delete ${projectName}` });
+          await deleteButton.waitFor({ state: "visible", timeout: 5_000 }).catch(() => undefined);
           await deleteButton.click().catch(() => undefined);
         }
       }
