@@ -1185,3 +1185,89 @@ body {
 .workflow-docs-grid p { margin:5px 0 0; color:var(--muted); font-size:10px; line-height:1.55; }
 @media(max-width:760px) { .workflow-docs-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:480px) { .workflow-docs-grid { grid-template-columns:1fr; } .consultation-success { margin-inline:12px; } }
+
+/* Consultation workspace refinement: readable dialogue, persistent composer, clear decision boundaries. */
+.consultation-layout { grid-template-columns:minmax(0,1.12fr) minmax(340px,.88fr); gap:20px; }
+.consultation-main { display:flex; flex-direction:column; min-height:min(580px,calc(100dvh - 180px)); }
+.consultation-intro { padding:25px 28px 20px; background:linear-gradient(125deg,rgba(223,19,119,.075),rgba(223,19,119,.018) 48%,transparent 82%); }
+.consultation-intro h2 { max-width:680px; margin:13px 0 10px; font-size:clamp(25px,3vw,34px); line-height:1.08; letter-spacing:-.055em; }
+.consultation-intro>p { max-width:650px; font-size:13px; line-height:1.7; }
+.consultation-boundary { margin-top:13px; font-size:11px; }
+.consultation-project-brief { display:grid; gap:5px; margin-top:17px; padding:12px 14px; border:1px solid var(--line); border-radius:9px; background:rgba(255,255,255,.48); }
+.consultation-project-brief>span { color:var(--subtle); font-size:9px; font-weight:800; letter-spacing:.13em; }
+.consultation-project-brief>p { margin:0; color:var(--text); font-size:12px; line-height:1.6; white-space:pre-wrap; }
+.consultation-thread { flex:1 1 auto; min-height:250px; max-height:none; gap:25px; padding:25px 28px; }
+.consultation-first-message,.consultation-assistant-message { gap:13px; }
+.consultation-avatar { flex-basis:32px; width:32px; height:32px; border-radius:10px; }
+.consultation-first-message strong,.consultation-message-meta strong { font-size:12px; }
+.consultation-first-message p,.consultation-assistant-message p { font-size:13px; line-height:1.75; }
+.consultation-turn { gap:18px; }
+.consultation-user-message { width:min(88%,580px); padding:14px 16px; border-radius:12px 12px 3px 12px; }
+.consultation-user-message span { font-size:10px; }
+.consultation-user-message p { font-size:13px; line-height:1.7; }
+.consultation-message-meta small { font-size:10px; }
+.consultation-loading { font-size:12px; }
+.consultation-composer { position:relative; z-index:2; padding:17px 24px 20px; border-top:1px solid var(--line-strong); background:var(--panel-soft); }
+.consultation-composer label { margin-bottom:9px; font-size:11px; }
+.consultation-composer textarea { min-height:96px; padding:13px 14px; border-radius:10px; font-size:13px; line-height:1.6; }
+.consultation-composer-footer { margin-top:11px; }
+.consultation-composer-footer small { font-size:10px; }
+.consultation-composer-footer button { min-height:40px; padding:0 16px; border-radius:9px; font-size:12px; }
+.consultation-proposal { top:12px; max-height:calc(100dvh - 150px); border-radius:14px; }
+.consultation-proposal-head { padding:19px 21px; }
+.consultation-proposal-head h3 { font-size:18px; }
+.consultation-proposal-status { padding:13px 21px; }
+.consultation-proposal-status>span { font-size:11px; }
+.consultation-proposal-status small { font-size:10px; }
+.consultation-proposal-content { padding:20px 22px; }
+.consultation-proposal-content h4,.consultation-history h4 { font-size:10px; }
+.consultation-proposal-content p,.consultation-proposal-content li { font-size:12px; line-height:1.7; }
+.proposal-report-label { margin-bottom:14px; font-size:10px; }
+.proposal-list-item>strong,.proposal-item-title strong { font-size:12px; }
+.proposal-list-item p { font-size:11px; }
+.proposal-item-title small { font-size:10px; }
+.consultation-approve { min-height:42px; font-size:12px; }
+.consultation-approve-note { font-size:10px; }
+.consultation-decisions { border-radius:11px; }
+.consultation-decisions-heading h4 { font-size:13px; }
+.consultation-decision-item strong { font-size:11px; }
+.consultation-decision-item > div > span { font-size:9px; }
+.consultation-proposal-content .consultation-decision-item > p { font-size:11px !important; }
+.consultation-decision-item textarea { min-height:68px; font-size:11px; }
+.consultation-submit-answers { padding:10px 13px; font-size:11px; }
+.consultation-error { display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0 20px 12px; padding:13px 15px; border:1px solid rgba(164,68,55,.28); border-radius:10px; background:rgba(164,68,55,.055); }
+.consultation-error>div { display:grid; gap:4px; min-width:0; }
+.consultation-error strong { color:#a44437; font-size:11px; }
+.consultation-error span { color:var(--text); font-size:11px; line-height:1.55; overflow-wrap:anywhere; }
+.consultation-error button { flex:none; min-height:34px; padding:0 12px; border:1px solid rgba(164,68,55,.35); border-radius:7px; background:var(--paper); color:var(--text); font-size:10px; font-weight:750; cursor:pointer; }
+.consultation-error button:disabled { opacity:.55; cursor:wait; }
+.consultation-mode-switch { display:inline-flex; gap:3px; width:max-content; margin:0 0 13px; padding:3px; border:1px solid var(--line); border-radius:9px; background:var(--paper); }
+.consultation-mode-switch button { min-height:31px; padding:0 12px; border:0; border-radius:6px; background:transparent; color:var(--muted); font:inherit; font-size:10px; font-weight:700; cursor:pointer; }
+.consultation-mode-switch button.is-active { background:var(--panel-raised); color:var(--text); box-shadow:0 1px 3px rgba(30,24,35,.1); }
+.consultation-readonly-note { margin:0 20px 18px; padding:12px 13px; border:1px solid var(--line); border-radius:9px; background:var(--panel-soft); }
+.consultation-starters { display:flex; flex-wrap:wrap; gap:7px; margin-top:14px; }
+.consultation-starters button { min-height:32px; padding:0 10px; border:1px solid var(--line); border-radius:7px; background:var(--paper); color:var(--text); font:inherit; font-size:10px; font-weight:650; cursor:pointer; transition:border-color .15s ease,background .15s ease; }
+.consultation-starters button:hover { border-color:var(--violet); background:var(--panel-soft); }
+@media(min-width:901px) {
+  .consultation-main { max-height:calc(100dvh - 155px); }
+  .consultation-thread { overflow-y:auto; overscroll-behavior:contain; }
+  .consultation-proposal { max-height:calc(100dvh - 155px); }
+}
+@media(max-width:900px) {
+  .consultation-main { min-height:0; }
+  .consultation-thread { min-height:180px; max-height:52vh; }
+  .consultation-proposal { max-height:none; }
+  .consultation-proposal-content { max-height:none; }
+}
+@media(max-width:560px) {
+  .consultation-intro { padding:20px 17px 17px; }
+  .consultation-intro h2 { font-size:27px; }
+  .consultation-project-brief { margin-top:13px; }
+  .consultation-thread { padding:18px 16px; }
+  .consultation-composer { padding:14px 14px 16px; }
+  .consultation-error { align-items:flex-start; margin-inline:12px; }
+  .consultation-mode-switch { width:100%; }
+  .consultation-mode-switch button { flex:1; }
+  .consultation-starters { display:grid; grid-template-columns:1fr; }
+  .consultation-starters button { justify-self:start; }
+}
