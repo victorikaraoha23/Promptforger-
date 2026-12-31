@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { consultationProposalSchema, consultationModelOutputSchema } from "./consultation.ts";
+import { consultationProposalSchema } from "./consultation.ts";
 
 const priority = z.enum(["Must", "Should", "Could"]);
 const requirementCategory = z.enum(["Functional", "Non-functional", "Constraint", "Assumption", "Open question"]);
@@ -12,7 +12,7 @@ const taskUpdate = z.object({
   priority,
   acceptanceCriteria: z.array(z.string().min(3).max(240)).min(2).max(8),
   verification: z.string().min(8).max(800),
-  prompt: z.string().min(80).max(7000),
+  prompt: z.string().min(80).max(7000).optional(),
 });
 const taskAdd = z.object({
   action: z.literal("add"),
@@ -23,7 +23,7 @@ const taskAdd = z.object({
   priority,
   acceptanceCriteria: z.array(z.string().min(3).max(240)).min(2).max(8),
   verification: z.string().min(8).max(800),
-  prompt: z.string().min(80).max(7000),
+  prompt: z.string().min(80).max(1500),
   dependsOn: z.array(z.string().regex(/^[a-z0-9-]{2,40}$/)).max(8).refine((keys) => new Set(keys).size === keys.length, "Dependencies must be unique"),
 });
 const taskSupersede = z.object({
@@ -54,13 +54,43 @@ const requirementSupersede = z.object({
   reason: z.string().min(8).max(500),
 });
 
+export const changeBlueprintPatchSchema = z.object({
+  productSummary: consultationProposalSchema.shape.productSummary.optional(),
+  targetUsers: consultationProposalSchema.shape.targetUsers.optional(),
+  coreCapabilities: consultationProposalSchema.shape.coreCapabilities.optional(),
+  architecture: consultationProposalSchema.shape.architecture.partial().optional(),
+  securityAndPrivacy: consultationProposalSchema.shape.securityAndPrivacy.optional(),
+  risks: consultationProposalSchema.shape.risks.optional(),
+  assumptions: consultationProposalSchema.shape.assumptions.optional(),
+  openQuestions: consultationProposalSchema.shape.openQuestions.optional(),
+  deliveryApproach: consultationProposalSchema.shape.deliveryApproach.optional(),
+  costAndComplexity: consultationProposalSchema.shape.costAndComplexity.optional(),
+}).strict();
+
 export const changeCommitSchema = z.object({
   assistantMessage: z.string().min(20).max(4000),
-  blueprint: consultationProposalSchema,
-  taskChanges: z.array(z.discriminatedUnion("action", [taskUpdate, taskAdd, taskSupersede])).max(60),
-  requirementChanges: z.array(z.discriminatedUnion("action", [requirementUpdate, requirementAdd, requirementSupersede])).max(60),
+  blueprintPatch: changeBlueprintPatchSchema,
+  taskChanges: z.array(z.discriminatedUnion("action", [taskUpdate, taskAdd, taskSupersede])).max(4),
+  requirementChanges: z.array(z.discriminatedUnion("action", [requirementUpdate, requirementAdd, requirementSupersede])).max(4),
 });
 export type ChangeCommitPayload = z.infer<typeof changeCommitSchema>;
+
+/**
+ * Historical superseded tasks remain valid impact identifiers, but they are no
+ * longer part of the active roadmap and must not be sent as editable task context.
+ */
+export function partitionAffectedTaskKeys(
+  keys: string[],
+  statusByKey: ReadonlyMap<string, string>,
+) {
+  const active: string[] = [];
+  const superseded: string[] = [];
+  for (const key of keys) {
+    if (statusByKey.get(key) === "superseded") superseded.push(key);
+    else active.push(key);
+  }
+  return { active, superseded };
+}
 
 /**
  * Provider-facing schema: intentionally omits local bounds and regex constraints.
@@ -76,7 +106,7 @@ const taskChangeGenerationSchema = z.discriminatedUnion("action", [
     priority,
     acceptanceCriteria: z.array(z.string()),
     verification: z.string(),
-    prompt: z.string(),
+    prompt: z.string().optional(),
   }),
   z.object({
     action: z.literal("add"),
@@ -122,12 +152,42 @@ const requirementChangeGenerationSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
-export const changeCommitGenerationSchema = z.object({
-  assistantMessage: z.string(),
-  blueprint: consultationModelOutputSchema.shape.proposal,
-  taskChanges: z.array(taskChangeGenerationSchema),
-  requirementChanges: z.array(requirementChangeGenerationSchema),
+export const changeBlueprintPatchGenerationSchema = z.object({
+  productSummary: z.string().optional(),
+  targetUsers: z.array(z.object({ role: z.string(), need: z.string() })).optional(),
+  coreCapabilities: z.array(z.object({ name: z.string(), outcome: z.string(), priority })).optional(),
+  architecture: z.object({
+    style: z.string().optional(),
+    components: z.array(z.object({ name: z.string(), responsibility: z.string() })).optional(),
+    stack: z.array(z.object({ layer: z.string(), choice: z.string(), reason: z.string() })).optional(),
+    dataModel: z.array(z.object({ entity: z.string(), purpose: z.string() })).optional(),
+    integrations: z.array(z.object({ name: z.string(), purpose: z.string() })).optional(),
+  }).optional(),
+  securityAndPrivacy: z.array(z.string()).optional(),
+  risks: z.array(z.object({ risk: z.string(), response: z.string() })).optional(),
+  assumptions: z.array(z.string()).optional(),
+  openQuestions: z.array(z.object({ question: z.string(), whyItMatters: z.string(), blocking: z.boolean() })).optional(),
+  deliveryApproach: z.array(z.object({ phase: z.string(), outcome: z.string() })).optional(),
+  costAndComplexity: z.string().optional(),
 });
+
+export const changeCommitGenerationSchema = z.object({
+  assistantMessage: z.string().max(4000),
+  blueprintPatch: changeBlueprintPatchGenerationSchema,
+  taskChanges: z.array(taskChangeGenerationSchema).max(4),
+  requirementChanges: z.array(requirementChangeGenerationSchema).max(4),
+});
+
+export function applyBlueprintPatch(current: unknown, patch: unknown) {
+  const base = consultationProposalSchema.parse(current);
+  const changes = changeBlueprintPatchSchema.parse(patch);
+  const merged = {
+    ...base,
+    ...changes,
+    architecture: changes.architecture ? { ...base.architecture, ...changes.architecture } : base.architecture,
+  };
+  return consultationProposalSchema.parse(merged);
+}
 
 
 export function buildChangeCommitPrompt(input: {
@@ -135,38 +195,41 @@ export function buildChangeCommitPrompt(input: {
   blueprint: unknown;
   impactPlan: unknown;
   tasks: Array<{ task_key: string; title: string; status: string; phase: string; description: string; priority: string; acceptance_criteria: string[]; verification: string; prompt: string }>;
+  taskCatalog: Array<{ task_key: string; title: string; status: string; phase: string }>;
   requirements: Array<{ id: string; title: string; description: string; category: string; priority: string; acceptance_criteria: string; status: string }>;
 }) {
-  return `Prepare a concrete, approval-ready change commit for a software project. Return a revised complete blueprint and only the minimal changes required by the approved impact request. Do not execute changes.
+  return `Prepare a concrete, approval-ready change commit for a software project. Return the smallest safe patch: only include fields that genuinely need to change; omitted fields must remain exactly as they are. Do not regenerate the complete blueprint. Do not execute changes.
 
 USER CHANGE REQUEST:
 ${input.request}
 
-CURRENT APPROVED BLUEPRINT:
+CURRENT APPROVED BLUEPRINT (reference only; return only changed fields):
 ${JSON.stringify(input.blueprint)}
 
 ASSESSED IMPACT PLAN:
 ${JSON.stringify(input.impactPlan)}
 
-CURRENT IMPLEMENTATION TASKS (task keys are immutable identifiers):
+AFFECTED IMPLEMENTATION TASKS (complete records; task keys are immutable identifiers):
 ${JSON.stringify(input.tasks)}
 
-CURRENT REQUIREMENTS (IDs are immutable identifiers):
+ALL EXISTING TASK IDENTIFIERS (compact catalog for dependency selection and key uniqueness):
+${JSON.stringify(input.taskCatalog)}
+
+ALL ACTIVE REQUIREMENTS (complete records; IDs are immutable identifiers):
 ${JSON.stringify(input.requirements)}
 
 RULES:
-- Output must satisfy the application approval validator. assistantMessage must contain 20–4000 characters. Return at most 60 task changes and 60 requirement changes.
-- Every task update/addition must have a 3–160 character title, 8–800 character description, 2–8 acceptance criteria (each 3–240 characters), 8–800 character verification, and an 80–7000 character self-contained prompt. Priority must be Must, Should, or Could.
+- Output must satisfy the application approval validator. assistantMessage must contain 20–4000 characters. Return at most 4 task changes and 4 requirement changes. If more than four existing tasks are affected, the server rejects the request before reserving usage; do not attempt to cover additional tasks.
+- Every task update/addition must have a 3–160 character title, 8–800 character description, 2–8 acceptance criteria (each 3–240 characters), and 8–800 character verification. When a task title, description, acceptance criteria, verification, or implementation instructions change, return a refreshed complete raw-roadmap coding prompt of 80–7000 characters. This includes prompt-only changes where the other task fields stay the same. For metadata-only updates such as priority changes, omit prompt so the existing coding prompt is preserved. New task prompts must be 80–1500 characters. Priority must be Must, Should, or Could.
 - Task keys must be 2–40 character lowercase kebab-case identifiers matching ^[a-z0-9-]+$. New task dependencies must be unique and limited to 8 keys. Each new task phase must be 3–120 characters.
 - Every requirement update/addition must have a 2–180 character title, 5–1200 character description, 5–1000 character acceptance criteria, and category exactly one of Functional, Non-functional, Constraint, Assumption, or Open question. Priority must be Must, Should, or Could.
-- Existing task keys must be copied exactly from the current task list. Existing requirement IDs must be copied exactly as UUIDs from the current requirements. Never invent identifiers.
-- The revised blueprint must satisfy the same completeness and field limits as the current approved blueprint format. Do not omit required sections or return placeholder text.
-- Revise the complete blueprint coherently. Preserve all unaffected product capabilities, users, security decisions, and constraints.
+- Existing task keys must be copied exactly from the complete task catalog. Existing requirement IDs must be copied exactly as UUIDs from the complete requirements list. Never invent identifiers.
+- The blueprintPatch must contain only changed fields. Every supplied field must satisfy the normal blueprint field limits; omitted fields are preserved server-side. When changing a nested architecture section, return only the architecture subfields that need to change. For any supplied array field, return the COMPLETE replacement array including every unchanged entry; arrays replace rather than merge.
 - Only return task changes that are genuinely necessary. Existing tasks with status completed or in_progress are immutable: never update or supersede them. If they are affected, explain follow-up work in assistantMessage and add a new task instead.
 - For task updates and supersedes, use exact taskKey values above. Never invent a task key. For additions, use a new unique lowercase kebab-case key and phase title that exists in the revised blueprint's deliveryApproach.
-- An update must provide a complete replacement title, description, priority, acceptance criteria, verification, and self-contained coding prompt. Preserve existing dependencies; the system will not alter dependencies on existing tasks.
+- An update must provide complete replacement title, description, priority, acceptance criteria, and verification. If title, description, acceptance criteria, verification, or implementation instructions change, also return a refreshed raw-roadmap coding prompt built from the current raw prompt plus revised task details: preserve relevant implementation context, constraints, file/module guidance, and unrelated instructions, but remove or rewrite conflicting instructions. The prompt must be internally consistent with every revised task field; never copy stale instructions unchanged. Keep it within 7,000 characters. This includes prompt-only changes. If only metadata such as priority changes, omit prompt entirely to preserve the existing coding instructions. All existing task and requirement fields in the context are complete; preserve every detail that is not intentionally changed. Preserve existing dependencies; the system will not alter dependencies on existing tasks.
 - Supersede only obsolete todo, ready or blocked tasks. Never delete implementation history.
-- New tasks should have explicit dependencies on existing or newly added task keys where needed. Do not create dependency cycles.
+- New tasks should have explicit dependencies on existing or newly added task keys where needed. Choose existing prerequisites only from the complete task catalog, even when they are not affected by this change. Do not create dependency cycles.
 - For requirements, use exact requirementId values for update/supersede. Add new requirements only when necessary. Supersede obsolete requirements rather than deleting them. Preserve all unaffected requirements.
 - A requirement category must be one of Functional, Non-functional, Constraint, Assumption, Open question.
 - Ensure each changed requirement/task is traceable to the revised blueprint and impact plan.
@@ -186,10 +249,12 @@ export function applyTaskChangesToRoadmap(input: {
   const superseded = new Set(input.changes.filter((item) => item.action === "supersede").map((item) => item.taskKey));
   const tasks = input.roadmap.tasks.filter((task) => !superseded.has(task.key)).map((task) => {
     const update = updates.get(task.key);
-    return update ? {
+    if (!update) return task;
+    return {
       ...task, title: update.title, description: update.description, priority: update.priority,
-      acceptanceCriteria: update.acceptanceCriteria, verification: update.verification, prompt: update.prompt,
-    } : task;
+      acceptanceCriteria: update.acceptanceCriteria, verification: update.verification,
+      prompt: update.prompt ?? task.prompt,
+    };
   });
   for (const item of input.changes) {
     if (item.action !== "add") continue;

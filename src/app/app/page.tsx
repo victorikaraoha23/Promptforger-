@@ -55,6 +55,7 @@ type Project = {
 const navItems = [
   { label: "Overview", icon: LayoutDashboard },
   { label: "Projects", icon: FolderKanban, count: true },
+  { label: "Trash", icon: Trash2 },
   { label: "Consultation", displayLabel: "Define product", icon: MessageSquareText },
   { label: "Planning", displayLabel: "Build plan", icon: Compass },
   { label: "Tasks & Progress", displayLabel: "Build & track", icon: ListChecks },
@@ -456,7 +457,7 @@ export default function WorkspacePage() {
         setActiveNav("Projects");
       }
       void refreshOverview();
-      notify(`“${projectName}” moved to Trash. You can restore it from the Projects page.`);
+      notify(`“${projectName}” moved to Trash. You can restore it from the Trash page.`);
     } catch (error) { notify(error instanceof Error ? error.message : "Project could not be moved to Trash."); }
     finally { setProjectActionBusy(false); }
   }
@@ -682,7 +683,7 @@ export default function WorkspacePage() {
             <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); setMobileNavOpen(false); }}>
               <Icon size={16} strokeWidth={1.8} />
               <span>{displayLabel ?? label}</span>
-              {count ? <span className="nav-count">{projects.filter((project) => !project.archived_at).length}</span> : null}
+              {count ? <span className="nav-count">{projects.filter((project) => !project.archived_at).length}</span> : label === "Trash" && projects.some((project) => project.archived_at) ? <span className="nav-count">{projects.filter((project) => project.archived_at).length}</span> : null}
             </button>
           ))}
         </nav>
@@ -731,12 +732,12 @@ export default function WorkspacePage() {
             <div>
               <div className="eyebrow"><span className="eyebrow-dot" /> YOUR DEVELOPMENT, WITH DIRECTION <span className="preview-badge">{dataLoading ? "SYNCING WORKSPACE" : "LIVE WORKSPACE DATA"}</span></div>
               <h1>{isOverview ? "Make the next step obvious." : activeNav === "Project detail" ? currentProject?.name ?? "Project workspace" : activeNavTitle}</h1>
-              <p>{isOverview ? "A working plan for turning a product idea into clear, reviewable implementation steps." : activeNav === "Project detail" ? "A single place to understand the brief, see the current state and decide what comes next." : activeNav === "Projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Consultation" ? "Work through the product and technical decisions with an experienced engineering partner." : activeNav === "Prompt Studio" ? "Reusable instructions for more consistent AI-assisted development." : activeNav === "Requirements" ? "Clarify the product, its users, constraints and open questions." : activeNav === "Architecture" ? "Review system boundaries and technical decisions before implementation." : activeNav === "Planning" ? "Shape the approved direction into phases, tasks and dependencies." : activeNav === "Tasks & Progress" ? "Track what is ready, underway, blocked and supported by evidence." : activeNav === "Settings" ? "Workspace preferences and account controls." : "A running history of the decisions and progress across your workspace."}</p>
+              <p>{isOverview ? "A working plan for turning a product idea into clear, reviewable implementation steps." : activeNav === "Project detail" ? "A single place to understand the brief, see the current state and decide what comes next." : activeNav === "Projects" ? "Every idea, organized into a path you can actually build." : activeNav === "Trash" ? "Deleted projects stay here until you restore them or permanently delete them." : activeNav === "Consultation" ? "Work through the product and technical decisions with an experienced engineering partner." : activeNav === "Prompt Studio" ? "Reusable instructions for more consistent AI-assisted development." : activeNav === "Requirements" ? "Clarify the product, its users, constraints and open questions." : activeNav === "Architecture" ? "Review system boundaries and technical decisions before implementation." : activeNav === "Planning" ? "Shape the approved direction into phases, tasks and dependencies." : activeNav === "Tasks & Progress" ? "Track what is ready, underway, blocked and supported by evidence." : activeNav === "Settings" ? "Workspace preferences and account controls." : "A running history of the decisions and progress across your workspace."}</p>
             </div>
             <Button variant="primary" onClick={() => activeNav === "Requirements" && currentProject ? openNewRequirement() : setModalOpen(true)}><Plus size={15} strokeWidth={2.5} /> {activeNav === "Requirements" && currentProject ? "Add requirement" : "New project"}</Button>
           </div>
 
-          {currentProject && !["Projects", "Settings", "Billing"].includes(activeNav) ? (
+          {currentProject && !["Projects", "Trash", "Settings", "Billing"].includes(activeNav) ? (
             <ProjectJourney
               projectName={currentProject.name}
               activeSection={activeNav}
@@ -839,7 +840,25 @@ export default function WorkspacePage() {
                 ))}
                 {!projects.some((project) => !project.archived_at) ? <div className="empty-note">No active projects. Create one or restore an archived workspace.</div> : null}
               </div>
-              {projects.some((project) => project.archived_at) ? <div className="archived-projects"><div className="detail-kicker">ARCHIVED PROJECTS</div>{projects.filter((project) => project.archived_at).map((project) => <div className="archived-project-row" key={project.id}><div><strong>{project.name}</strong><small>{project.description}</small></div><div style={{ display: "flex", alignItems: "center", gap: 10 }}><button type="button" disabled={projectActionBusy} onClick={() => restoreProject(project.id)}>Restore</button><button type="button" aria-label={`Permanently delete ${project.name}`} title="Delete permanently" disabled={projectActionBusy} onClick={() => void deleteProjectById(project.id, project.name)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", border: 0, background: "transparent", color: "#b42318", padding: 6 }}><Trash2 size={14} /></button></div></div>)}</div> : null}
+            </section>
+          ) : activeNav === "Trash" ? (
+            <section className="panel">
+              <div className="panel-head">
+                <div><h2>Trash</h2><p>Restore a project to continue working on it, or permanently delete it and its PromptForge data.</p></div>
+                <span className="status">{projects.filter((project) => project.archived_at).length} deleted projects</span>
+              </div>
+              <div className="archived-projects" style={{ marginTop: 0 }}>
+                {projects.filter((project) => project.archived_at).map((project) => (
+                  <div className="archived-project-row" key={project.id}>
+                    <div><strong>{project.name}</strong><small>{project.description || "No description"}</small><small>Moved to Trash {new Date(project.archived_at!).toLocaleDateString()}</small></div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <button type="button" disabled={projectActionBusy} onClick={() => restoreProject(project.id)}>Restore</button>
+                      <button type="button" aria-label={`Permanently delete ${project.name}`} title="Delete permanently" disabled={projectActionBusy} onClick={() => void deleteProjectById(project.id, project.name)} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", border: 0, background: "transparent", color: "#b42318", padding: 6 }}><Trash2 size={14} /></button>
+                    </div>
+                  </div>
+                ))}
+                {!projects.some((project) => project.archived_at) ? <div className="empty-note">Trash is empty. Projects you move here can be restored or permanently deleted.</div> : null}
+              </div>
             </section>
           ) : activeNav === "Requirements" ? (
             <section className="requirements-workspace">
@@ -912,7 +931,7 @@ export default function WorkspacePage() {
             <section className="project-detail">
               <div className="project-detail-top">
                 <button className="text-link" onClick={() => setActiveNav("Projects")}><ArrowRight size={13} className="back-arrow" /> All projects</button>
-                <div className="project-detail-actions"><button type="button" className="primary-btn" onClick={() => setActiveNav("Consultation")}><MessageSquareText size={13} /> Start consultation</button><button type="button" className="secondary-btn" onClick={openProjectEditor}>Edit details</button><button type="button" className="secondary-btn" disabled={projectActionBusy} onClick={archiveProject}>Archive</button><button type="button" className="secondary-btn" disabled={projectActionBusy} onClick={archiveProject}>Move to Trash</button></div>
+                <div className="project-detail-actions"><button type="button" className="primary-btn" onClick={() => setActiveNav("Consultation")}><MessageSquareText size={13} /> Start consultation</button><button type="button" className="secondary-btn" onClick={openProjectEditor}>Edit details</button><button type="button" className="secondary-btn" disabled={projectActionBusy} onClick={archiveProject}>Move to Trash</button></div>
               </div>
               <div className="project-detail-hero">
                 <div className="project-detail-identity">
