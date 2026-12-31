@@ -9,6 +9,8 @@ type MessagePart =
 type StructuredGenerationInput<T> = {
   model: string;
   schema: z.ZodType<T>;
+  /** Optional stricter application schema used to trigger one repair attempt before persistence. */
+  validationSchema?: z.ZodType<unknown>;
   instructions: string;
   content: MessagePart[];
   maxOutputTokens: number;
@@ -33,6 +35,7 @@ export async function generateStructuredObject<T>(input: StructuredGenerationInp
   const deadline = Date.now() + (input.timeoutMs ?? DEFAULT_GENERATION_BUDGET_MS);
   const runGeneration = input.generate ?? generateText;
   let lastError: unknown;
+  let validationFeedback = "";
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const remainingMs = deadline - Date.now();
@@ -45,7 +48,7 @@ export async function generateStructuredObject<T>(input: StructuredGenerationInp
     try {
       const retryInstruction = attempt === 0
         ? ""
-        : "\n\nRESPONSE RECOVERY: Your previous response did not satisfy the required JSON structure. Return one complete object only. Do not use markdown fences, comments, trailing commas, explanations outside JSON, or omit required fields. Keep every field concise and ensure the object is complete before finishing.";
+        : "\n\nRESPONSE RECOVERY: Your previous response did not satisfy the required output contract. Return one complete object only. Do not use markdown fences, comments, trailing commas, explanations outside JSON, or omit required fields. Correct every issue listed below, keep every field within the requested limits, and ensure the object is complete before finishing.\n" + validationFeedback;
       const content = input.content.map((part) => part.type === "text"
         ? { ...part, text: part.text + retryInstruction }
         : part);
@@ -61,6 +64,7 @@ export async function generateStructuredObject<T>(input: StructuredGenerationInp
 
       if (!result.output) throw new Error("The model returned no structured output.");
       const output = input.schema.parse(result.output);
+      input.validationSchema?.parse(output);
       return {
         output,
         usage: {
@@ -71,6 +75,13 @@ export async function generateStructuredObject<T>(input: StructuredGenerationInp
     } catch (error) {
       lastError = error;
       if (attempt === 0 && NoObjectGeneratedError.isInstance(error)) continue;
+      if (attempt === 0 && input.validationSchema && error instanceof z.ZodError) {
+        validationFeedback = error.issues.slice(0, 24).map((issue) => {
+          const path = issue.path.length ? issue.path.join(".") : "output";
+          return `- ${path}: ${issue.message}`;
+        }).join("\n");
+        continue;
+      }
       throw error;
     }
   }
