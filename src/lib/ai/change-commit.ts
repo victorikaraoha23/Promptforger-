@@ -155,6 +155,12 @@ CURRENT REQUIREMENTS (IDs are immutable identifiers):
 ${JSON.stringify(input.requirements)}
 
 RULES:
+- Output must satisfy the application approval validator. assistantMessage must contain 20–4000 characters. Return at most 60 task changes and 60 requirement changes.
+- Every task update/addition must have a 3–160 character title, 8–800 character description, 2–8 acceptance criteria (each 3–240 characters), 8–800 character verification, and an 80–7000 character self-contained prompt. Priority must be Must, Should, or Could.
+- Task keys must be 2–40 character lowercase kebab-case identifiers matching ^[a-z0-9-]+$. New task dependencies must be unique and limited to 8 keys. Each new task phase must be 3–120 characters.
+- Every requirement update/addition must have a 2–180 character title, 5–1200 character description, 5–1000 character acceptance criteria, and category exactly one of Functional, Non-functional, Constraint, Assumption, or Open question. Priority must be Must, Should, or Could.
+- Existing task keys must be copied exactly from the current task list. Existing requirement IDs must be copied exactly as UUIDs from the current requirements. Never invent identifiers.
+- The revised blueprint must satisfy the same completeness and field limits as the current approved blueprint format. Do not omit required sections or return placeholder text.
 - Revise the complete blueprint coherently. Preserve all unaffected product capabilities, users, security decisions, and constraints.
 - Only return task changes that are genuinely necessary. Existing tasks with status completed or in_progress are immutable: never update or supersede them. If they are affected, explain follow-up work in assistantMessage and add a new task instead.
 - For task updates and supersedes, use exact taskKey values above. Never invent a task key. For additions, use a new unique lowercase kebab-case key and phase title that exists in the revised blueprint's deliveryApproach.
