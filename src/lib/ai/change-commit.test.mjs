@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyTaskChangesToRoadmap, buildChangeCommitPrompt, changeCommitGenerationSchema, changeCommitSchema } from "./change-commit.ts";
+import { applyBlueprintPatch, applyTaskChangesToRoadmap, buildChangeCommitPrompt, changeCommitGenerationSchema, changeCommitSchema } from "./change-commit.ts";
 
 const baseRoadmap = {
   phases: [{ key: "foundation", title: "Foundation", objective: "Establish the project foundation." }, { key: "core", title: "Core workflow", objective: "Build the core workflow." }],
@@ -36,7 +36,7 @@ const validTaskChange = {
 
 const validPayload = {
   assistantMessage: "The change adds the reporting workflow while preserving the existing authentication and account boundaries.",
-  blueprint: validBlueprint,
+  blueprintPatch: { productSummary: "A product that helps independent teams coordinate customer work with reporting." },
   taskChanges: [validTaskChange],
   requirementChanges: [],
 };
@@ -64,10 +64,29 @@ test("change commit prompt protects completed and in-progress work and states st
   const prompt = buildChangeCommitPrompt({ request: "Add reports", blueprint: {}, impactPlan: {}, tasks: [], requirements: [] });
   assert.match(prompt, /completed or in_progress are immutable/);
   assert.match(prompt, /Never delete implementation history/);
-  assert.match(prompt, /minimal changes/);
+  assert.match(prompt, /smallest safe patch/);
   assert.match(prompt, /2–8 acceptance criteria/);
-  assert.match(prompt, /80–7000 character/);
+  assert.match(prompt, /80–2500 character/);
+  assert.match(prompt, /only include fields/);
+  assert.match(prompt, /AFFECTED IMPLEMENTATION TASKS ONLY/);
   assert.match(prompt, /20–4000 characters/);
+});
+
+test("blueprint patches preserve every omitted field and merge architecture subfields", () => {
+  const current = structuredClone(validBlueprint);
+  const next = applyBlueprintPatch(current, {
+    architecture: { style: "A modular monolith" },
+    productSummary: "A product that helps independent teams coordinate customer work with reporting.",
+  });
+  assert.equal(next.architecture.style, "A modular monolith");
+  assert.deepEqual(next.architecture.components, current.architecture.components);
+  assert.deepEqual(next.architecture.stack, current.architecture.stack);
+  assert.deepEqual(next.coreCapabilities, current.coreCapabilities);
+  assert.deepEqual(next.securityAndPrivacy, current.securityAndPrivacy);
+});
+
+test("blueprint patch rejects invalid supplied fields", () => {
+  assert.throws(() => applyBlueprintPatch(validBlueprint, { productSummary: "short" }));
 });
 
 test("valid generated payload passes provider and strict approval schemas", () => {
@@ -80,4 +99,13 @@ test("permissive provider schema accepts a draft but strict approval schema reje
   candidate.taskChanges[0].acceptanceCriteria = ["Only one criterion"];
   assert.equal(changeCommitGenerationSchema.safeParse(candidate).success, true);
   assert.equal(changeCommitSchema.safeParse(candidate).success, false);
+});
+
+test("strict approval schema rejects oversized generated task prompts and change batches", () => {
+  const oversized = structuredClone(validPayload);
+  oversized.taskChanges[0].prompt = "x".repeat(2501);
+  assert.equal(changeCommitSchema.safeParse(oversized).success, false);
+  const tooMany = structuredClone(validPayload);
+  tooMany.taskChanges = Array.from({ length: 13 }, (_, index) => ({ ...validTaskChange, key: `new-task-${index}` }));
+  assert.equal(changeCommitSchema.safeParse(tooMany).success, false);
 });
