@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { consultationProposalSchema } from "./consultation.ts";
+import { consultationProposalSchema, consultationModelOutputSchema } from "./consultation.ts";
 
 const priority = z.enum(["Must", "Should", "Could"]);
 const requirementCategory = z.enum(["Functional", "Non-functional", "Constraint", "Assumption", "Open question"]);
@@ -61,6 +61,74 @@ export const changeCommitSchema = z.object({
   requirementChanges: z.array(z.discriminatedUnion("action", [requirementUpdate, requirementAdd, requirementSupersede])).max(60),
 });
 export type ChangeCommitPayload = z.infer<typeof changeCommitSchema>;
+
+/**
+ * Provider-facing schema: intentionally omits local bounds and regex constraints.
+ * The Gateway has rejected similarly constrained nested schemas before generation.
+ * Strict validation remains mandatory through changeCommitSchema after generation.
+ */
+const taskChangeGenerationSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("update"),
+    taskKey: z.string(),
+    title: z.string(),
+    description: z.string(),
+    priority,
+    acceptanceCriteria: z.array(z.string()),
+    verification: z.string(),
+    prompt: z.string(),
+  }),
+  z.object({
+    action: z.literal("add"),
+    key: z.string(),
+    phase: z.string(),
+    title: z.string(),
+    description: z.string(),
+    priority,
+    acceptanceCriteria: z.array(z.string()),
+    verification: z.string(),
+    prompt: z.string(),
+    dependsOn: z.array(z.string()),
+  }),
+  z.object({
+    action: z.literal("supersede"),
+    taskKey: z.string(),
+    reason: z.string(),
+  }),
+]);
+
+const requirementChangeGenerationSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("update"),
+    requirementId: z.string(),
+    title: z.string(),
+    description: z.string(),
+    category: requirementCategory,
+    priority,
+    acceptanceCriteria: z.string(),
+  }),
+  z.object({
+    action: z.literal("add"),
+    title: z.string(),
+    description: z.string(),
+    category: requirementCategory,
+    priority,
+    acceptanceCriteria: z.string(),
+  }),
+  z.object({
+    action: z.literal("supersede"),
+    requirementId: z.string(),
+    reason: z.string(),
+  }),
+]);
+
+export const changeCommitGenerationSchema = z.object({
+  assistantMessage: z.string(),
+  blueprint: consultationModelOutputSchema.shape.proposal,
+  taskChanges: z.array(taskChangeGenerationSchema),
+  requirementChanges: z.array(requirementChangeGenerationSchema),
+});
+
 
 export function buildChangeCommitPrompt(input: {
   request: string;
