@@ -154,6 +154,7 @@ test.describe("authenticated project lifecycle", () => {
         data: { p_project_id: approved.projectId, p_operation: "workflow" },
       });
       expect(lockRpc.ok(), `Owner lock RPC should succeed: ${lockRpc.status()} ${await lockRpc.text()}`).toBeTruthy();
+      expect(await lockRpc.json(), "Owner should acquire the project lock").toBe(true);
       const releaseRpc = await page.request.post(`${supabaseUrl}/rest/v1/rpc/release_project_generation_lock`, {
         headers: approved.headers,
         data: { p_project_id: approved.projectId },
