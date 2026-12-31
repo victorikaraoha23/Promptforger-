@@ -146,6 +146,21 @@ test.describe("authenticated project lifecycle", () => {
       });
       expect([401, 403]).toContain(lockWrite.status());
       expect([401, 403]).toContain(usageWrite.status());
+
+      // The public entry point remains callable, but the privileged implementation
+      // is no longer a SECURITY DEFINER function in the exposed public schema.
+      const lockRpc = await page.request.post(`${supabaseUrl}/rest/v1/rpc/acquire_project_generation_lock`, {
+        headers: approved.headers,
+        data: { p_project_id: approved.projectId, p_operation: "workflow" },
+      });
+      expect(lockRpc.ok(), `Owner lock RPC should succeed: ${lockRpc.status()} ${await lockRpc.text()}`).toBeTruthy();
+      expect(await lockRpc.json(), "Owner should acquire the project lock").toBe(true);
+      const releaseRpc = await page.request.post(`${supabaseUrl}/rest/v1/rpc/release_project_generation_lock`, {
+        headers: approved.headers,
+        data: { p_project_id: approved.projectId },
+      });
+      expect(releaseRpc.ok(), `Owner release RPC should succeed: ${releaseRpc.status()} ${await releaseRpc.text()}`).toBeTruthy();
+
       expect(approved.turns).toHaveLength(1);
       expect(approved.turns[0].status).toBe("ready_for_review");
       expect(approved.blueprints).toHaveLength(1);
@@ -259,6 +274,11 @@ test.describe("authenticated project lifecycle", () => {
 
       await signIn(secondPage, secondEmail!, secondPassword!);
       const secondHeaders = await getSessionHeaders(secondPage);
+      const crossOwnerLockRpc = await secondPage.request.post(
+        `${supabaseUrl}/rest/v1/rpc/acquire_project_generation_lock`,
+        { headers: secondHeaders, data: { p_project_id: ownerRecords.projectId, p_operation: "workflow" } },
+      );
+      expect([400, 403, 404]).toContain(crossOwnerLockRpc.status());
       const secondStorageObjectUrl = `${supabaseUrl}/storage/v1/object/project-assets/${storagePath!.split("/").map(encodeURIComponent).join("/")}`;
       const [projectsResponse, blueprintsResponse, handoffResponse, storageDownload] = await Promise.all([
         secondPage.request.get(`${supabaseUrl}/rest/v1/projects?select=id&id=eq.${ownerRecords.projectId}`, { headers: secondHeaders }),
