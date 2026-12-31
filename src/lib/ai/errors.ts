@@ -6,7 +6,7 @@ type AIErrorShape = Error & {
   text?: string;
 };
 
-export function getAIErrorMessage(error: unknown, operation: "planning" | "consultation" | "change-impact"): string {
+export function getAIErrorMessage(error: unknown, operation: "planning" | "consultation" | "change-impact" | "change-approval"): string {
   const cause = error instanceof Error ? error as AIErrorShape : null;
   const message = cause?.message ?? String(error ?? "Unknown AI error");
   const name = cause?.name ?? "UnknownError";
@@ -40,6 +40,7 @@ export function getAIErrorMessage(error: unknown, operation: "planning" | "consu
     return "The AI took too long to respond. Your project was not changed; retry the request.";
   }
   if (operation === "change-impact") return "The change impact assessment could not be completed. Your approved plan and tasks were not changed; retry in a moment. If it repeats, check the AI Gateway deployment configuration.";
+  if (operation === "change-approval") return "Change approval could not be completed. Your existing blueprint and implementation tasks were not changed. Retry; if it repeats, inspect the approval error in server logs.";
   return operation === "planning"
     ? "Planning could not be generated. Your project was not changed; retry in a moment."
     : "The consultation could not be completed. Your project was not changed; retry in a moment.";
