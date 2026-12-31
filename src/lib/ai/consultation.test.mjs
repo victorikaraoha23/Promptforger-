@@ -127,11 +127,25 @@ test("consultation prompt bounds historical conversation while retaining the lat
   const prompt = buildConsultationPrompt({ projectName: "Example", projectDescription: "A practical product brief for a small team.", sourceContext: "", previousProposal: null, conversation, userMessage: "Latest request must remain intact." });
   assert.match(prompt, /turn-8/);
   assert.doesNotMatch(prompt, /turn-7/);
-  assert.match(prompt, /Earlier part of this message omitted/);
+  assert.match(prompt, /Middle of this message omitted/);
   assert.match(prompt, /Latest request must remain intact/);
 });
 
 
 test("parses only unique in-range resolved question indexes", () => {
   assert.deepEqual(parseResolvedOpenQuestionIndexes(["0", "2", "2", "-1", "1.5", "bad", "9"], 3), [0, 2]);
+});
+
+
+test("blank resolved question indexes never resolve the first open question", () => {
+  assert.deepEqual(parseResolvedOpenQuestionIndexes(["", "   ", "0"], 1), [0]);
+  assert.deepEqual(parseResolvedOpenQuestionIndexes(["", "   "], 1), []);
+});
+
+test("long conversation messages retain their trailing answers when bounded", () => {
+  const longMessage = "BEGINNING " + "x".repeat(2200) + " TRAILING ANSWER: support 100 requests per day";
+  const prompt = buildConsultationPrompt({ projectName: "Example", projectDescription: "A project brief.", sourceContext: "", previousProposal: null, conversation: [{ role: "user", content: longMessage }], userMessage: "Continue." });
+  assert.match(prompt, /BEGINNING/);
+  assert.match(prompt, /Middle of this message omitted/);
+  assert.match(prompt, /TRAILING ANSWER: support 100 requests per day/);
 });
