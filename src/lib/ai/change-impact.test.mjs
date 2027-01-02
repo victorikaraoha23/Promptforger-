@@ -54,9 +54,16 @@ test("provider schema omits nested bounds while strict application limits remain
 });
 
 test("change approval migration rebases only the latest blueprint against a current proposal snapshot", async () => {
-  const migration = await readFile(new URL("../../../supabase/migrations/20270102144139_rebase_stale_blueprint_after_context_change.sql", import.meta.url), "utf8");
+  const migration = await readFile(new URL("../../../supabase/migrations/20270102144502_restore_hardened_change_blueprint_rebase.sql", import.meta.url), "utf8");
   assert.match(migration, /v_source\.version <> v_proposal\.source_blueprint_version/);
   assert.doesNotMatch(migration, /v_source\.context_version\s*<>\s*v_project\.context_version/);
   assert.match(migration, /v_proposal\.project_snapshot->>'contextVersion'\)::integer <> v_project\.context_version/);
   assert.match(migration, /v_source\.version <> \(select max\(version\)/);
+  const proposalRead = migration.match(/select \* into v_proposal[\s\S]*?;/i)?.[0] ?? "";
+  const sourceRead = migration.match(/select \* into v_source[\s\S]*?;/i)?.[0] ?? "";
+  assert.doesNotMatch(proposalRead, /for update/i);
+  assert.doesNotMatch(sourceRead, /for update/i);
+  assert.match(migration, /dependency_reachability/);
+  assert.match(migration, /count\(\*\)::integer as depth/);
+  assert.match(migration, /order by case when changes\.value->>'action'='supersede'/);
 });
