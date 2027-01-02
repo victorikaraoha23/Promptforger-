@@ -29,6 +29,10 @@ type Turn = {
 type Blueprint = { id: string; version: number; context_version: number; consultation_turn_id: string; approved_at: string; created_at: string; package_generated?: boolean };
 type ChangeProposal = { id: string; source_blueprint_version: number; request: string; status: string; created_at: string; commit?: { approved_blueprint_id: string; created_at: string } | null; impact_plan: { summary: string; recommendation: string; items: Array<{ area: string; change: string; impact: string; action: string; affectedTaskKeys: string[] }>; preservedTaskKeys: string[]; risks: string[]; assumptions: string[]; approvalNotes: string[] } };
 
+function questionAnswerKey(question: { question: string; whyItMatters: string; blocking: boolean }) {
+  return JSON.stringify([question.question.trim(), question.whyItMatters.trim(), question.blocking]);
+}
+
 export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNavigate }: {
   project: Project | null; onNotify: (message: string) => void; onWorkspaceChanged?: () => void; onNavigate: (section: string) => void;
 }) {
@@ -64,7 +68,10 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
     const response = await fetch(`/api/projects/${project.id}/consultation`, { cache: "no-store" });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error ?? "Consultation could not be loaded.");
-    setTurns(payload.turns ?? []);
+    const nextTurns: Turn[] = payload.turns ?? [];
+    setTurns(nextTurns);
+    const currentQuestionKeys = new Set((nextTurns.at(-1)?.proposal.openQuestions ?? []).map(questionAnswerKey));
+    setQuestionAnswers((current) => Object.fromEntries(Object.entries(current).filter(([key]) => currentQuestionKeys.has(key))));
     setBlueprints(payload.blueprints ?? []);
     setStale(Boolean(payload.stale));
     setFreshStart(false);
@@ -95,7 +102,10 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
       })
       .then((payload) => {
         if (cancelled) return;
-        setTurns(payload.turns ?? []);
+        const nextTurns: Turn[] = payload.turns ?? [];
+        setTurns(nextTurns);
+        const currentQuestionKeys = new Set((nextTurns.at(-1)?.proposal.openQuestions ?? []).map(questionAnswerKey));
+        setQuestionAnswers((current) => Object.fromEntries(Object.entries(current).filter(([key]) => currentQuestionKeys.has(key))));
         setBlueprints(payload.blueprints ?? []);
         setStale(Boolean(payload.stale));
         setFreshStart(false);
@@ -117,7 +127,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
   }, [turns, sending]);
   async function submitQuestionAnswers() {
     if (!project || !proposal || sending || archived || stale) return;
-    const answers = proposal.openQuestions.map((item, index) => ({ question: item.question, answer: (questionAnswers[String(index)] ?? "").trim(), blocking: item.blocking })).filter((item) => item.answer.length > 0);
+    const answers = proposal.openQuestions.map((item) => ({ question: item.question, answer: (questionAnswers[questionAnswerKey(item)] ?? "").trim(), blocking: item.blocking })).filter((item) => item.answer.length > 0);
     if (!answers.length) return;
     setSending(true);
     try {
@@ -345,7 +355,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
               {proposal.openQuestions.length ? <section className="consultation-decisions">
                 <div className="consultation-decisions-heading"><div><span>SEPARATE FROM PRODUCT SCOPE</span><h4>Decisions to confirm</h4></div><small>{proposal.openQuestions.length} open</small></div>
                 <p className="consultation-decisions-description">These are unresolved choices, not product requirements. Blocking decisions must be answered before approval; the rest can be settled during implementation.</p>
-                {proposal.openQuestions.map((item, index) => <div className="consultation-decision-item" key={latestTurn.id + "-" + index}><div><strong>{item.question}</strong><span className={item.blocking ? "decision-blocking" : "decision-later"}>{item.blocking ? "Blocks approval" : "Can decide later"}</span></div><p>{item.whyItMatters}</p><label className="consultation-answer-label" htmlFor={"consultation-answer-" + index}>Your answer</label><textarea id={"consultation-answer-" + index} value={questionAnswers[String(index)] ?? ""} onChange={(event) => setQuestionAnswers((current) => ({ ...current, [String(index)]: event.target.value }))} rows={2} maxLength={2000} placeholder="Answer this question directly…" disabled={sending || archived || stale} /></div>)}<button type="button" className="consultation-submit-answers" onClick={submitQuestionAnswers} disabled={sending || !Object.values(questionAnswers).some((answer) => answer.trim().length > 0) || archived || stale}>{sending ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />} Apply answers to consultation</button>
+                {proposal.openQuestions.map((item, index) => <div className="consultation-decision-item" key={latestTurn.id + "-" + index}><div><strong>{item.question}</strong><span className={item.blocking ? "decision-blocking" : "decision-later"}>{item.blocking ? "Blocks approval" : "Can decide later"}</span></div><p>{item.whyItMatters}</p><label className="consultation-answer-label" htmlFor={"consultation-answer-" + index}>Your answer</label><textarea id={"consultation-answer-" + index} value={questionAnswers[questionAnswerKey(item)] ?? ""} onChange={(event) => setQuestionAnswers((current) => ({ ...current, [questionAnswerKey(item)]: event.target.value }))} rows={2} maxLength={2000} placeholder="Answer this question directly…" disabled={sending || archived || stale} /></div>)}<button type="button" className="consultation-submit-answers" onClick={submitQuestionAnswers} disabled={sending || !Object.values(questionAnswers).some((answer) => answer.trim().length > 0) || archived || stale}>{sending ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />} Apply answers to consultation</button>
               </section> : null}
             </div> : null}
             {!((hasImplementation && blueprints.length > 0)) ? <button type="button" className="consultation-approve" onClick={approveProposal} disabled={latestTurn.status !== "ready_for_review" || latestTurnApproved || approving || stale || archived || loading}>
