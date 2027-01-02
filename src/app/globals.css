@@ -1195,7 +1195,7 @@ body {
 .consultation-boundary { margin-top:13px; font-size:11px; }
 .consultation-project-brief { display:grid; gap:5px; margin-top:17px; padding:12px 14px; border:1px solid var(--line); border-radius:9px; background:rgba(255,255,255,.48); }
 .consultation-project-brief>span { color:var(--subtle); font-size:9px; font-weight:800; letter-spacing:.13em; }
-.consultation-project-brief>p { margin:0; color:var(--text); font-size:12px; line-height:1.6; white-space:pre-wrap; }
+.consultation-project-brief>p { margin:0; color:var(--text); font-size:12px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
 .consultation-thread { flex:1 1 auto; min-height:250px; max-height:none; gap:25px; padding:25px 28px; }
 .consultation-first-message,.consultation-assistant-message { gap:13px; }
 .consultation-avatar { flex-basis:32px; width:32px; height:32px; border-radius:10px; }

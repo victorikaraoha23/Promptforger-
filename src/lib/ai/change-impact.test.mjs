@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { buildChangeImpactPrompt, changeImpactSchema, changeImpactGenerationSchema } from "./change-impact.ts";
 
 test("change impact plan requires traceable actions and task references", () => {
@@ -14,13 +15,20 @@ test("change impact plan requires traceable actions and task references", () => 
 
 test("change impact prompt protects completed work and disallows invented task keys", () => {
   const prompt = buildChangeImpactPrompt({
-    request: "Add customer reports.", blueprint: { productSummary: "Core app" },
+    request: "Add customer reports.",
+    projectContext: "Updated brief: add reporting for account owners.",
+    requirements: [{ id: "req-1", title: "Account reporting", description: "Owners can export reports.", category: "Functional", priority: "Must", acceptance_criteria: "CSV export", status: "Approved" }],
+    blueprint: { productSummary: "Core app" },
     tasks: [{ task_key: "TASK-1", title: "Core workflow", status: "completed", phase: "Core", description: "Build core workflow" }],
     analyses: []
   });
   assert.match(prompt, /Completed tasks are immutable/);
   assert.match(prompt, /Do not invent task keys/);
   assert.match(prompt, /Assess impact only/);
+  assert.match(prompt, /Updated brief: add reporting for account owners/);
+  assert.match(prompt, /Account reporting/);
+  assert.match(prompt, /CURRENT PROJECT BRIEF AND CONTEXT/);
+  assert.match(prompt, /CURRENT ACTIVE REQUIREMENTS/);
 });
 
 
@@ -43,4 +51,12 @@ test("provider schema omits nested bounds while strict application limits remain
   };
   assert.equal(changeImpactGenerationSchema.safeParse(output).success, true);
   assert.equal(changeImpactSchema.safeParse(output).success, false);
+});
+
+test("change approval migration rebases only the latest blueprint against a current proposal snapshot", async () => {
+  const migration = await readFile(new URL("../../../supabase/migrations/20270102143339_rebase_stale_blueprint_after_context_change.sql", import.meta.url), "utf8");
+  assert.match(migration, /v_source\.version <> v_proposal\.source_blueprint_version/);
+  assert.doesNotMatch(migration, /v_source\.context_version\s*<>\s*v_project\.context_version/);
+  assert.match(migration, /v_proposal\.project_snapshot->>'contextVersion'\)::integer <> v_project\.context_version/);
+  assert.match(migration, /v_source\.version <> \(select max\(version\)/);
 });

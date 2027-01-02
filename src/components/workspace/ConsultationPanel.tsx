@@ -62,6 +62,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
     ? blueprints.find((blueprint) => blueprint.consultation_turn_id === latestTurn.id)
     : undefined;
   const latestTurnApproved = Boolean(approvedBlueprintForLatestTurn);
+  const hasApprovedImplementation = hasImplementation && blueprints.length > 0;
 
   const load = useCallback(async () => {
     if (!project) return;
@@ -129,6 +130,8 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
     if (!project || !proposal || sending || archived || stale) return;
     const answers = proposal.openQuestions.map((item) => ({ question: item.question, answer: (questionAnswers[questionAnswerKey(item)] ?? "").trim(), blocking: item.blocking })).filter((item) => item.answer.length > 0);
     if (!answers.length) return;
+    setRequestError(null);
+    setRetryKind(null);
     setSending(true);
     try {
       const response = await fetch("/api/projects/" + project.id + "/consultation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: "Please incorporate these explicit answers into the working proposal and reassess which decisions remain open.", questionAnswers: answers }) });
@@ -152,7 +155,7 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
     event.preventDefault();
     const value = message.trim();
     if (!project || value.length < 2 || sending || archived || (stale && !freshStart)) return;
-    const isChangeRequest = hasImplementation && requestMode === "change" && blueprints.length > 0;
+    const isChangeRequest = hasApprovedImplementation && requestMode === "change";
     setRequestError(null); setRetryKind(null);
     setSending(true);
     setMessage("");
@@ -237,13 +240,13 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
       <section className="consultation-main">
         <div className="consultation-intro">
           <div className="consultation-kicker"><Sparkles size={13} /> ENGINEERING CONSULTATION</div>
-          <h2>{hasImplementation ? "Keep the direction clear as the product evolves." : "Bring the idea. We’ll work out the build."}</h2>
-          <p>{hasImplementation ? "Ask questions about the approved plan, or switch to a formal change request when you want to alter scope. Your existing implementation stays untouched until you approve an assessed change." : "Describe the outcome you want, add context, or challenge a recommendation. You do not need to choose the technology or design the architecture."}</p>
+          <h2>{hasApprovedImplementation ? "Keep the direction clear as the product evolves." : "Bring the idea. We’ll work out the build."}</h2>
+          <p>{hasApprovedImplementation ? "Ask questions about the approved plan, or switch to a formal change request when you want to alter scope. Your existing implementation stays untouched until you approve an assessed change." : "Describe the outcome you want, add context, or challenge a recommendation. You do not need to choose the technology or design the architecture."}</p>
           <div className="consultation-boundary"><ShieldCheck size={14} /> Nothing changes your approved blueprint or implementation until you explicitly approve it.</div>
           <div className="consultation-project-brief"><span>PROJECT BRIEF</span><p>{project.description || "No project brief was added. Describe the product outcome to begin."}</p></div>
         </div>
 
-        {hasImplementation && changeProposal ? (
+        {hasApprovedImplementation && changeProposal ? (
           <section className="consultation-change-impact">
             <div className="consultation-proposal-head">
               <div><span className="consultation-kicker">CHANGE REVIEW</span><h3>Impact assessment</h3></div>
@@ -309,24 +312,24 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
         {archived ? <div className="consultation-warning"><strong>Project archived.</strong><span>Restore this project before continuing the consultation.</span></div> : null}
         {requestError ? <div className="consultation-error" role="alert"><div><strong>That did not go through.</strong><span>{requestError}</span></div>{retryKind ? <button type="button" disabled={sending} onClick={() => retryKind === "answers" ? void submitQuestionAnswers() : composerRef.current?.requestSubmit()}>Try again</button> : null}</div> : null}
         <form ref={composerRef} className="consultation-composer" onSubmit={sendMessage}>
-          {hasImplementation ? <div className="consultation-mode-switch" role="group" aria-label="Choose how to continue">
+          {hasApprovedImplementation ? <div className="consultation-mode-switch" role="group" aria-label="Choose how to continue">
             <button type="button" className={requestMode === "discuss" ? "is-active" : ""} onClick={() => { setRequestMode("discuss"); setRequestError(null); }}>Discuss</button>
             <button type="button" className={requestMode === "change" ? "is-active" : ""} onClick={() => { setRequestMode("change"); setRequestError(null); }}>Request a change</button>
           </div> : null}
-          <label htmlFor="consultation-message">{hasImplementation ? requestMode === "change" ? "What should change?" : "Ask about the approved direction" : "Continue the conversation"}</label>
-          <textarea id="consultation-message" value={message} onChange={(event) => { setMessage(event.target.value); setRequestError(null); }} maxLength={6000} rows={3} placeholder={hasImplementation ? requestMode === "change" ? "Describe the outcome you want changed. PromptForge will assess the effect on existing requirements and work…" : "Ask a question, explore a trade-off, or clarify how the approved system should work…" : "Describe the outcome, add context, or challenge a recommendation…"} disabled={sending || archived || (stale && !freshStart)} />
-          <div className="consultation-composer-footer"><small>{message.length.toLocaleString()} / 6,000</small><button type="submit" disabled={message.trim().length < 2 || sending || archived || (stale && !freshStart)}>{sending ? <LoaderCircle size={15} className="spin" /> : <ArrowUp size={16} />} <span>{sending ? "Working…" : hasImplementation && requestMode === "change" ? "Assess change" : "Send"}</span></button></div>
+          <label htmlFor="consultation-message">{hasApprovedImplementation ? requestMode === "change" ? "What should change?" : "Ask about the approved direction" : "Continue the conversation"}</label>
+          <textarea id="consultation-message" value={message} onChange={(event) => { setMessage(event.target.value); setRequestError(null); }} maxLength={6000} rows={3} placeholder={hasApprovedImplementation ? requestMode === "change" ? "Describe the outcome you want changed. PromptForge will assess the effect on existing requirements and work…" : "Ask a question, explore a trade-off, or clarify how the approved system should work…" : "Describe the outcome, add context, or challenge a recommendation…"} disabled={sending || archived || (stale && !freshStart)} />
+          <div className="consultation-composer-footer"><small>{message.length.toLocaleString()} / 6,000</small><button type="submit" disabled={message.trim().length < 2 || sending || archived || (stale && !freshStart)}>{sending ? <LoaderCircle size={15} className="spin" /> : <ArrowUp size={16} />} <span>{sending ? "Working…" : hasApprovedImplementation && requestMode === "change" ? "Assess change" : "Send"}</span></button></div>
         </form>
       </section>
 
       <aside className="consultation-proposal">
         <div className="consultation-proposal-head">
-          <div><span className="consultation-kicker">{hasImplementation ? latestTurnApproved ? "APPROVED DIRECTION" : "DISCUSSION COPY" : "THE WORKING PROPOSAL"}</span><h3>Engineering direction</h3></div>
+          <div><span className="consultation-kicker">{hasApprovedImplementation ? latestTurnApproved ? "APPROVED DIRECTION" : "DISCUSSION COPY" : "THE WORKING PROPOSAL"}</span><h3>Engineering direction</h3></div>
           <button type="button" onClick={() => setShowProposal((value) => !value)}>{showProposal ? "Collapse" : "Expand"}</button>
         </div>
         {!proposal ? <div className="consultation-proposal-empty"><FileCheck2 size={22} /><strong>Your proposal will appear here.</strong><p>Start the conversation and PromptForge will assemble the product scope, architecture, risks and delivery approach.</p></div> : (
           <>
-            <div className="consultation-proposal-status"><span className={latestTurn.status === "ready_for_review" ? "proposal-status-ready" : "proposal-status-input"}>{hasImplementation ? latestTurnApproved ? "Approved blueprint" : "Discussion only" : latestTurn.status === "ready_for_review" ? "Ready for your review" : "Clarification needed"}</span><small>Based on turn {latestTurn.turn_number}</small></div>
+            <div className="consultation-proposal-status"><span className={latestTurn.status === "ready_for_review" ? "proposal-status-ready" : "proposal-status-input"}>{hasApprovedImplementation ? latestTurnApproved ? "Approved blueprint" : "Discussion only" : latestTurn.status === "ready_for_review" ? "Ready for your review" : "Clarification needed"}</span><small>Based on turn {latestTurn.turn_number}</small></div>
             {showProposal ? <div className="consultation-proposal-content">
               <div className="proposal-report-group">
                 <div className="proposal-report-label">01 / Product brief</div>
@@ -355,13 +358,17 @@ export function ConsultationPanel({ project, onNotify, onWorkspaceChanged, onNav
               {proposal.openQuestions.length ? <section className="consultation-decisions">
                 <div className="consultation-decisions-heading"><div><span>SEPARATE FROM PRODUCT SCOPE</span><h4>Decisions to confirm</h4></div><small>{proposal.openQuestions.length} open</small></div>
                 <p className="consultation-decisions-description">These are unresolved choices, not product requirements. Blocking decisions must be answered before approval; the rest can be settled during implementation.</p>
-                {proposal.openQuestions.map((item, index) => <div className="consultation-decision-item" key={latestTurn.id + "-" + index}><div><strong>{item.question}</strong><span className={item.blocking ? "decision-blocking" : "decision-later"}>{item.blocking ? "Blocks approval" : "Can decide later"}</span></div><p>{item.whyItMatters}</p><label className="consultation-answer-label" htmlFor={"consultation-answer-" + index}>Your answer</label><textarea id={"consultation-answer-" + index} value={questionAnswers[questionAnswerKey(item)] ?? ""} onChange={(event) => setQuestionAnswers((current) => ({ ...current, [questionAnswerKey(item)]: event.target.value }))} rows={2} maxLength={2000} placeholder="Answer this question directly…" disabled={sending || archived || stale} /></div>)}<button type="button" className="consultation-submit-answers" onClick={submitQuestionAnswers} disabled={sending || !Object.values(questionAnswers).some((answer) => answer.trim().length > 0) || archived || stale}>{sending ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />} Apply answers to consultation</button>
+                {proposal.openQuestions.map((item, index) => <div className="consultation-decision-item" key={latestTurn.id + "-" + index}><div><strong>{item.question}</strong><span className={item.blocking ? "decision-blocking" : "decision-later"}>{item.blocking ? "Blocks approval" : "Can decide later"}</span></div><p>{item.whyItMatters}</p><label className="consultation-answer-label" htmlFor={"consultation-answer-" + index}>Your answer</label><textarea id={"consultation-answer-" + index} value={questionAnswers[questionAnswerKey(item)] ?? ""} onChange={(event) => {
+                  setQuestionAnswers((current) => ({ ...current, [questionAnswerKey(item)]: event.target.value }));
+                  setRequestError(null);
+                  setRetryKind(null);
+                }} rows={2} maxLength={2000} placeholder="Answer this question directly…" disabled={sending || archived || stale} /></div>)}<button type="button" className="consultation-submit-answers" onClick={submitQuestionAnswers} disabled={sending || !Object.values(questionAnswers).some((answer) => answer.trim().length > 0) || archived || stale}>{sending ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />} Apply answers to consultation</button>
               </section> : null}
             </div> : null}
-            {!((hasImplementation && blueprints.length > 0)) ? <button type="button" className="consultation-approve" onClick={approveProposal} disabled={latestTurn.status !== "ready_for_review" || latestTurnApproved || approving || stale || archived || loading}>
+            {!hasApprovedImplementation ? <button type="button" className="consultation-approve" onClick={approveProposal} disabled={latestTurn.status !== "ready_for_review" || latestTurnApproved || approving || stale || archived || loading}>
               {approving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {approving ? "Saving direction…" : latestTurnApproved ? "Direction approved" : "Approve & continue"}
             </button> : null}
-            <p className="consultation-approve-note">{hasImplementation && blueprints.length > 0 ? "This is a discussion copy. To change the approved direction, switch to Request a change so PromptForge can assess its effect on existing requirements and implementation tasks." : latestTurnApproved ? "This proposal is saved as an immutable blueprint version. Open Planning when you are ready to generate its implementation package." : "Approval saves an immutable, versioned blueprint. You can continue refining the project later and approve a new version."}</p>
+            <p className="consultation-approve-note">{hasApprovedImplementation ? "This is a discussion copy. To change the approved direction, switch to Request a change so PromptForge can assess its effect on existing requirements and implementation tasks." : latestTurnApproved ? "This proposal is saved as an immutable blueprint version. Open Planning when you are ready to generate its implementation package." : "Approval saves an immutable, versioned blueprint. You can continue refining the project later and approve a new version."}</p>
             {latestTurnApproved ? <button type="button" className="consultation-next-step" onClick={() => onNavigate("Planning")}>Continue to implementation planning <ArrowUp size={13} /></button> : null}
           </>
         )}

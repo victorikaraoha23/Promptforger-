@@ -35,9 +35,9 @@ export function getAIErrorMessage(error: unknown, operation: "planning" | "consu
   }
   if (name.includes("NoObjectGenerated") || name.includes("TypeValidation") || name.includes("ZodError") || /schema|structured output|valid json|pattern/i.test(message)) {
     if (cause?.finishReason === "length") {
-      return "The AI response was too long to finish its required structure, even after an automatic retry. Reduce the scope of this planning request and try again. Your project was not changed.";
+      return "The AI response was too long to finish its required structure. Reduce the scope of this request and try again. Your project was not changed.";
     }
-    return "The AI returned an incomplete or invalid structured response, even after an automatic retry. Your project was not changed. Try again; if it repeats, split the request into smaller parts.";
+    return "The AI returned an incomplete or invalid structured response. Your project was not changed. Try again; if it repeats, split the request into smaller parts.";
   }
   if (/timeout|timed out|abort/i.test(message)) {
     return "The AI took too long to respond. Your project was not changed; retry the request.";
