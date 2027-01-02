@@ -19,6 +19,8 @@ export type ChangeImpactPlan = z.infer<typeof changeImpactSchema>;
 
 export function buildChangeImpactPrompt(input: {
   request: string;
+  projectContext: string;
+  requirements: Array<{ id: string; title: string; description: string; category: string; priority: string; acceptance_criteria: string; status: string }>;
   blueprint: unknown;
   tasks: Array<{ task_key: string; title: string; status: string; phase: string; description: string }>;
   analyses: Array<{ kind: string; version: number; content: unknown }>;
@@ -27,6 +29,12 @@ export function buildChangeImpactPrompt(input: {
 
 CHANGE REQUEST:
 ${input.request}
+
+CURRENT PROJECT BRIEF AND CONTEXT (authoritative over older blueprint text):
+${input.projectContext}
+
+CURRENT ACTIVE REQUIREMENTS (authoritative; superseded requirements are excluded):
+${JSON.stringify(input.requirements)}
 
 CURRENT APPROVED BLUEPRINT:
 ${JSON.stringify(input.blueprint)}

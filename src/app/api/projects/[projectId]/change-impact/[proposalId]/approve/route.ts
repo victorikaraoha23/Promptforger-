@@ -45,7 +45,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
     if (blueprintError || !blueprint || blueprint.id !== proposal.source_blueprint_id || blueprint.version !== proposal.source_blueprint_version) {
       return NextResponse.json({ error: "The approved blueprint changed since this assessment. Create a fresh impact assessment." }, { status: 409 });
     }
-    if (blueprint.context_version !== project.context_version || proposal.project_snapshot?.contextVersion !== project.context_version) {
+    if (proposal.project_snapshot?.contextVersion !== project.context_version) {
       return NextResponse.json({ error: "The project brief changed since this assessment. Create a fresh impact assessment." }, { status: 409 });
     }
     if (tasksError || requirementsError || analysesError) return NextResponse.json({ error: "Implementation records could not be loaded." }, { status: 500 });

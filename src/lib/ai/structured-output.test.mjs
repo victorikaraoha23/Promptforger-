@@ -118,3 +118,26 @@ test("uses one shared deadline instead of resetting the full timeout for a retry
   assert.ok(elapsed < 260, `generation exceeded shared deadline: ${elapsed}ms`);
   assert.equal(stub.calls[1].abortSignal.aborted, true);
 });
+
+
+test("retries once with strict validation feedback before returning structured output", async () => {
+  const strict = z.object({ answer: z.string().min(1).max(8) });
+  const stub = generationStub(async (_options, call) => ({
+    output: { answer: call === 1 ? "this answer is too long" : "fixed" },
+    usage: { inputTokens: 4, outputTokens: 3 },
+  }));
+
+  const result = await generateStructuredObject(input(stub.generate, { validationSchema: strict }));
+
+  assert.deepEqual(result.output, { answer: "fixed" });
+  assert.equal(stub.calls.length, 2);
+  assert.match(stub.calls[1].messages[0].content[0].text, /answer: Too big/);
+});
+
+test("does not exceed the single strict-validation recovery attempt", async () => {
+  const strict = z.object({ answer: z.string().min(1).max(4) });
+  const stub = generationStub(async () => ({ output: { answer: "still too long" }, usage: { inputTokens: 1, outputTokens: 1 } }));
+
+  await assert.rejects(generateStructuredObject(input(stub.generate, { validationSchema: strict })), z.ZodError);
+  assert.equal(stub.calls.length, 2);
+});

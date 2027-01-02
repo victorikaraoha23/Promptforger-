@@ -42,22 +42,40 @@ export async function POST(request: Request, { params }: RouteContext) {
   if (lockError) return NextResponse.json({ error: "Change-impact assessment is unavailable. Apply the latest database migration and retry." }, { status: 503 });
   if (!locked) return NextResponse.json({ error: "Another project operation is running. Wait for it to finish, then retry." }, { status: 409 });
   try {
-    const [{ data: project, error: projectError }, { data: blueprint, error: blueprintError }, { data: tasks, error: tasksError }, { data: analyses, error: analysesError }] = await Promise.all([
+    const [{ data: project, error: projectError }, { data: blueprint, error: blueprintError }, { data: tasks, error: tasksError }, { data: requirements, error: requirementsError }, { data: analyses, error: analysesError }] = await Promise.all([
       supabase.from("projects").select("id,name,description,context_version,archived_at").eq("id", projectId).eq("owner_id", user.id).single(),
       supabase.from("project_blueprints").select("id,version,context_version,content").eq("project_id", projectId).eq("owner_id", user.id).order("version", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("project_tasks").select("task_key,title,status,phase,description").eq("project_id", projectId).eq("owner_id", user.id).order("position", { ascending: true }).limit(300),
+      supabase.from("requirements").select("id,title,description,category,priority,acceptance_criteria,status").eq("project_id", projectId).eq("owner_id", user.id).neq("status", "Superseded").order("position", { ascending: true }).order("id", { ascending: true }).range(0, 199),
       supabase.from("project_analyses").select("kind,version,content").eq("project_id", projectId).eq("owner_id", user.id).order("version", { ascending: false }).limit(12),
     ]);
     if (projectError || !project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
     if (project.archived_at) return NextResponse.json({ error: "Restore this project before assessing a change." }, { status: 409 });
     if (blueprintError || !blueprint) return NextResponse.json({ error: "Approve a blueprint before requesting a change-impact assessment." }, { status: 409 });
-    if (tasksError || analysesError) return NextResponse.json({ error: "Current implementation history could not be loaded." }, { status: 500 });
+    if (tasksError || requirementsError || analysesError) return NextResponse.json({ error: "Current implementation history could not be loaded." }, { status: 500 });
+    const allRequirements = [...(requirements ?? [])];
+    for (let offset = 200; allRequirements.length === offset; offset += 200) {
+      const { data: page, error: pageError } = await supabase.from("requirements")
+        .select("id,title,description,category,priority,acceptance_criteria,status")
+        .eq("project_id", projectId).eq("owner_id", user.id).neq("status", "Superseded")
+        .order("position", { ascending: true }).order("id", { ascending: true }).range(offset, offset + 199);
+      if (pageError) return NextResponse.json({ error: "Current project requirements could not be loaded safely." }, { status: 500 });
+      allRequirements.push(...(page ?? []));
+      if ((page ?? []).length < 200) break;
+    }
     const { data: reserved, error: usageError } = await supabase.rpc("reserve_generation_usage");
     if (usageError) return NextResponse.json({ error: "Could not reserve AI usage. Retry shortly." }, { status: 503 });
     if (!reserved) return NextResponse.json({ error: "Daily AI planning limit reached. Try again later." }, { status: 429 });
     const safeRequest = redactSensitiveText(parsed.data.request);
     const prompt = buildChangeImpactPrompt({
       request: safeRequest,
+      projectContext: redactSensitiveText(JSON.stringify({ name: project.name, description: project.description ?? "", contextVersion: project.context_version })),
+      requirements: allRequirements.map((item) => ({
+        ...item,
+        title: redactSensitiveText(item.title),
+        description: redactSensitiveText(item.description ?? ""),
+        acceptance_criteria: redactSensitiveText(item.acceptance_criteria ?? ""),
+      })),
       blueprint: { redactedContext: redactSensitiveText((JSON.stringify(blueprint.content) ?? "{}")) },
       tasks: (tasks ?? []).map((task) => ({
         ...task,

@@ -65,7 +65,7 @@ export const consultationOutputSchema = z.object({
 export const consultationModelOutputSchema = z.object({
   reply: z.string(),
   // Indexes refer to the openQuestions array in CURRENT WORKING PROPOSAL.
-  resolvedOpenQuestionIndexes: z.array(z.number().int().nonnegative()),
+  resolvedOpenQuestionIndexes: z.array(z.string()),
   status: z.enum(["needs_input", "ready_for_review"]),
   proposal: z.object({
     productSummary: z.string(),
@@ -108,6 +108,12 @@ function normalizeQuestion(value: string): string {
  * silently dropping unanswered decisions, while allowing intent-based answers
  * to close a question even when the user does not repeat its exact wording.
  */
+export function parseResolvedOpenQuestionIndexes(indexes: string[], questionCount: number): number[] {
+  return [...new Set(indexes.filter((value) => value.trim().length > 0).map((value) => Number(value)).filter((index) =>
+    Number.isInteger(index) && index >= 0 && index < questionCount,
+  ))];
+}
+
 export function reconcileOpenQuestions(
   previousQuestions: ConsultationProposal["openQuestions"],
   generatedQuestions: ConsultationProposal["openQuestions"],
@@ -135,6 +141,10 @@ export function buildConsultationPrompt(input: {
   conversation: Array<{ role: "user" | "assistant"; content: string }>;
   userMessage: string;
 }) {
+  const recentConversation = input.conversation.slice(-12).map((message) => ({
+    ...message,
+    content: message.content.length > 1_800 ? `${message.content.slice(0, 900)}\n[Middle of this message omitted to keep the consultation focused.]\n${message.content.slice(-900)}` : message.content,
+  }));
   return `PROJECT NAME: ${input.projectName}
 
 USER'S ORIGINAL BRIEF:
@@ -147,7 +157,7 @@ CURRENT WORKING PROPOSAL:
 ${input.previousProposal ? JSON.stringify(input.previousProposal) : "No proposal yet. Build the first one from the brief."}
 
 RECENT CONVERSATION:
-${input.conversation.map((message) => `${message.role.toUpperCase()}: ${message.content}`).join("\n\n") || "This is the first consultation turn."}
+${recentConversation.map((message) => `${message.role.toUpperCase()}: ${message.content}`).join("\n\n") || "This is the first consultation turn."}
 
 LATEST USER MESSAGE:
 ${input.userMessage}
@@ -156,7 +166,7 @@ OPEN-QUESTION ANSWER RECONCILIATION — REQUIRED ON EVERY TURN:
 - Review every item in CURRENT WORKING PROPOSAL.openQuestions against the full conversation and latest user message.
 - Interpret the user's meaning, not just literal keywords or exact-phrase matches. A short, informal, indirect, or imperfectly phrased reply can still answer a question when its intent is reasonably clear.
 - Example: if the open question asks about the allowed daily volume and the user says "spec 100 questions per day", treat that as an answer of 100 questions per day. Do not leave it open because the wording differs.
-- For every prior open question answered or safely inferable from context, include its zero-based index in resolvedOpenQuestionIndexes. Do not require the user to say "I am answering question 1".
+- For every prior open question answered or safely inferable from context, include its zero-based index as a string in resolvedOpenQuestionIndexes (for example, "0"). Do not require the user to say "I am answering question 1".
 - Do not mark a question resolved from a vague statement that does not establish an answer. Keep genuinely unanswered questions open.
 - Incorporate each resolved answer into relevant proposal fields (requirements, capabilities, assumptions, limits, cost, architecture, etc.). Do not merely close the question without preserving the answer.
 - Preserve exact wording for prior questions that remain unresolved. Do not rephrase a resolved prior question into a new open question.
