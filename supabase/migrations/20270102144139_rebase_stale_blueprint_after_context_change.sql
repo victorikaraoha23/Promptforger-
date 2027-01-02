@@ -1,6 +1,6 @@
--- Permit an assessed change to rebase the latest blueprint after project context changes.
--- The proposal snapshot must still match the current context, and task identities/statuses
--- remain checked below. This does not weaken ownership, locking, version, or task protections.
+-- Restore the latest hardened change-commit RPC while permitting a stale source blueprint
+-- to be rebased only when the proposal snapshot still matches current project context.
+-- Preserve RLS-compatible reads and dependency-ordered retirement of prerequisite tasks.
 
 create or replace function public.commit_blueprint_change(
   p_project_id uuid,
@@ -52,20 +52,19 @@ begin
   if not exists (select 1 from public.project_generation_locks l where l.project_id=p_project_id
     and l.owner_id=v_user and l.operation='workflow' and l.expires_at>now()) then raise exception 'An active workflow lock is required'; end if;
   select * into v_proposal from public.project_blueprint_change_proposals
-    where id=p_proposal_id and project_id=p_project_id and owner_id=v_user for update;
+    where id=p_proposal_id and project_id=p_project_id and owner_id=v_user;
   if not found then raise exception 'Change proposal not found'; end if;
   if exists (select 1 from public.project_blueprint_change_commits c where c.proposal_id=p_proposal_id) then
     raise exception 'This change proposal has already been approved';
   end if;
   select * into v_source from public.project_blueprints where id=v_proposal.source_blueprint_id
-    and project_id=p_project_id and owner_id=v_user for update;
+    and project_id=p_project_id and owner_id=v_user;
   if not found or v_source.version <> (select max(version) from public.project_blueprints where project_id=p_project_id and owner_id=v_user)
     or v_source.version <> v_proposal.source_blueprint_version then
     raise exception 'The approved blueprint changed since this assessment. Create a fresh impact assessment.';
   end if;
-  -- The source blueprint may predate a brief/source update. The proposal must
-  -- still be assessed against the current project context, and the source
-  -- blueprint must remain the latest version, before it can be safely rebased.
+  -- Rebase is safe only when the proposal was assessed against the current project context.
+  -- The source blueprint must still be the latest version, but may have an older context version.
   if (v_proposal.project_snapshot->>'contextVersion')::integer <> v_project.context_version then
     raise exception 'The project brief changed since this assessment. Create a fresh impact assessment.';
   end if;
@@ -143,7 +142,30 @@ begin
   end loop;
 
   -- Existing task records are revisioned before edits. In-progress and completed work is immutable.
-  for v_item in select value from jsonb_array_elements(p_task_changes) where value->>'action' in ('update','supersede') loop
+  for v_item in
+    with recursive dependency_reachability(prerequisite_id, dependent_id) as (
+      select d.depends_on_task_id, d.task_id
+      from public.project_task_dependencies d
+      join public.project_tasks downstream on downstream.id = d.task_id
+        and downstream.project_id = p_project_id and downstream.owner_id = v_user
+      union
+      select reach.prerequisite_id, d.task_id
+      from dependency_reachability reach
+      join public.project_task_dependencies d on d.depends_on_task_id = reach.dependent_id
+      join public.project_tasks downstream on downstream.id = d.task_id
+        and downstream.project_id = p_project_id and downstream.owner_id = v_user
+    ), retirement_depth as (
+      select prerequisite_id, count(*)::integer as depth
+      from dependency_reachability
+      group by prerequisite_id
+    )
+    select changes.value
+    from jsonb_array_elements(p_task_changes) changes(value)
+    left join public.project_tasks task on task.project_id = p_project_id and task.owner_id = v_user and task.task_key = changes.value->>'taskKey'
+    left join retirement_depth depth on depth.prerequisite_id = task.id
+    where changes.value->>'action' in ('update','supersede')
+    order by case when changes.value->>'action'='supersede' then coalesce(depth.depth,0) else -1 end asc
+  loop
     select * into v_task from public.project_tasks where project_id=p_project_id and owner_id=v_user and task_key=v_item->>'taskKey' for update;
     if not found then raise exception 'Task to change was not found'; end if;
     if v_task.status in ('completed','in_progress','superseded') then
